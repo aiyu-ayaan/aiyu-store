@@ -1,4 +1,4 @@
-use crate::{ApiError, ApiResult, AppState, auth, db, media};
+use crate::{ApiError, ApiResult, AppState, auth, db, files, media};
 use anyhow::Context;
 use axum::{
     Json,
@@ -39,6 +39,9 @@ struct Manifest {
     /// Whose app this is. Only the store's own repository may name another one than itself.
     repository: String,
     repository_id: u64,
+    /// Only read from the store's own repository. For the others GitHub's token says it.
+    #[serde(default)]
+    private: bool,
 }
 
 #[derive(Deserialize)]
@@ -72,7 +75,7 @@ pub fn channel(version: &Version) -> &'static str {
     }
 }
 
-fn is_sha256(text: &str) -> bool {
+pub fn is_sha256(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -86,7 +89,7 @@ fn video_file(link: &str, repository: &str) -> Option<String> {
 }
 
 impl Manifest {
-    fn check(&self) -> Result<Version, String> {
+    fn check(&self, state: &AppState) -> Result<Version, String> {
         let slug = |text: &str, extra: &[u8]| {
             !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
         };
@@ -106,7 +109,17 @@ impl Manifest {
                 return Err(format!("{field}: must start with https://"));
             }
         }
-        if self.video.as_deref().is_some_and(|v| video_file(v, &self.repository).is_none()) {
+        let kept = |url: &str| files::find(state, url);
+        if self.private {
+            // The page is public, so nothing on it may lead to the repository.
+            let home = format!("github.com/{}", self.repository).to_lowercase();
+            if [&self.website, &self.web].into_iter().flatten().any(|l| l.to_lowercase().contains(&home)) {
+                return Err("website: the repository is private, so the store must not link to it".into());
+            }
+            if self.video.as_deref().is_some_and(|v| kept(v).is_none()) {
+                return Err("video: was not uploaded".into());
+            }
+        } else if self.video.as_deref().is_some_and(|v| video_file(v, &self.repository).is_none()) {
             return Err(format!("video: must be the GitHub link of an .mp4 or .webm file in {}", self.repository));
         }
         let version = Version::parse(&self.version).map_err(|e| format!("version {}: {e}", self.version))?;
@@ -124,7 +137,12 @@ impl Manifest {
             if !fits {
                 return Err(format!("a file of kind {} does not belong to {}", a.kind, a.platform));
             }
-            if !a.url.starts_with(&home) {
+            if self.private {
+                let same = |(sha256, path): (String, std::path::PathBuf)| sha256 == a.sha256 && path.metadata().is_ok_and(|m| m.len() == a.size as u64);
+                if !kept(&a.url).is_some_and(same) {
+                    return Err(format!("{} was not uploaded", a.url));
+                }
+            } else if !a.url.starts_with(&home) {
                 return Err(format!("{} is not a release file of {}", a.url, self.repository));
             }
             if a.size <= 0 || !is_sha256(&a.sha256) || !slug(&a.arch, b"_-") {
@@ -167,7 +185,7 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
             other => return Err(ApiError::bad(format!("unknown field {other}"))),
         }
     }
-    let manifest = manifest.ok_or_else(|| ApiError::bad("manifest is missing"))?;
+    let mut manifest = manifest.ok_or_else(|| ApiError::bad("manifest is missing"))?;
     let icon = icon.ok_or_else(|| ApiError::bad("icon is missing"))?;
     if shots.len() > MAX_SCREENSHOTS {
         return Err(ApiError::bad(format!("at most {MAX_SCREENSHOTS} screenshots")));
@@ -175,7 +193,15 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
     if !publisher.is_store && (manifest.repository_id != publisher.repository_id || manifest.repository != publisher.repository) {
         return Err(ApiError::forbidden(format!("{} cannot publish for {}", publisher.repository, manifest.repository)));
     }
-    let version = manifest.check().map_err(ApiError::bad)?;
+    if !publisher.is_store {
+        manifest.private = publisher.private;
+    }
+    if manifest.private {
+        manifest.history.clear(); // written for people who can see the repository
+    } else {
+        manifest.video = manifest.video.map(|v| video_file(&v, &manifest.repository).unwrap_or(v));
+    }
+    let version = manifest.check(&state).map_err(ApiError::bad)?;
     let owner: Option<i64> = sqlx::query_scalar("SELECT repository_id FROM apps WHERE id = ?").bind(&manifest.id).fetch_optional(&state.db).await?;
     if owner.is_some_and(|id| id != manifest.repository_id as i64) {
         return Err(ApiError::forbidden(format!("{} belongs to another repository", manifest.id)));
@@ -221,7 +247,7 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
         .bind(&now)
         .bind(publisher.is_store)
         .bind(&manifest.web)
-        .bind(manifest.video.as_deref().and_then(|v| video_file(v, &manifest.repository)))
+        .bind(&manifest.video)
         .execute(&mut *tx)
         .await?;
         if changed.rows_affected() == 0 {
@@ -241,6 +267,15 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
                 .execute(&mut *tx)
                 .await?;
         }
+    }
+    sqlx::query("UPDATE apps SET private = ? WHERE id = ?").bind(manifest.private).bind(&manifest.id).execute(&mut *tx).await?;
+    if manifest.private {
+        // Left from the time when the repository was public: the links are dead now and would show its name.
+        sqlx::query("DELETE FROM artifacts WHERE url NOT LIKE '/files/%' AND release_id IN (SELECT id FROM releases WHERE app_id = ?)")
+            .bind(&manifest.id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE apps SET video = NULL WHERE id = ? AND video NOT LIKE '/files/%'").bind(&manifest.id).execute(&mut *tx).await?;
     }
     let release: i64 = sqlx::query_scalar(
         "INSERT INTO releases (app_id, version, channel, notes, published_at) VALUES (?1, ?2, ?3, ?4, ?5)

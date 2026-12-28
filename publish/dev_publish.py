@@ -41,7 +41,7 @@ def main():
             claims = {
                 "iss": "https://token.actions.githubusercontent.com", "aud": STORE, "exp": int(time.time()) + 300,
                 "repository": "local/aiyu-store", "repository_id": STORE_REPOSITORY_ID, "repository_owner_id": OWNER_ID,
-                "ref": "refs/heads/master", "run_id": "0",
+                "ref": "refs/heads/master", "run_id": "0", "repository_visibility": "public",
             }
             text = ".".join(b64(json.dumps(part).encode()) for part in ({"alg": "RS256", "typ": "JWT", "kid": kid}, claims))
             signed = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=text.encode(), check=True, capture_output=True).stdout

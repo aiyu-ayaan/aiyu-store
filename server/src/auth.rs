@@ -20,6 +20,8 @@ pub struct Publisher {
     pub repository: String,
     pub repository_id: u64,
     pub run_id: String,
+    /// GitHub says so itself, so nobody has to remember a switch.
+    pub private: bool,
     /// The store's own repository, which acts for the others.
     pub is_store: bool,
 }
@@ -33,6 +35,7 @@ struct Claims {
     #[serde(rename = "ref")]
     git_ref: String,
     run_id: String,
+    repository_visibility: String,
 }
 
 #[derive(Default)]
@@ -109,5 +112,6 @@ pub async fn check(config: &Config, keys: &Keys, headers: &HeaderMap) -> ApiResu
         repository: claims.repository,
         repository_id,
         run_id: claims.run_id,
+        private: claims.repository_visibility != "public",
     })
 }

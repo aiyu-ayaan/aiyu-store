@@ -127,35 +127,74 @@ def desktop_arch(name):
 
 
 def fetch(url, headers=None, data=None, method=None):
-    return urllib.request.urlopen(urllib.request.Request(url, data, {"User-Agent": "aiyu-store-publish", **(headers or {})}, method=method), timeout=120)
+    request = urllib.request.Request(url, data, {"User-Agent": "aiyu-store-publish"}, method=method)
+    for name, value in (headers or {}).items():
+        # GitHub passes downloads on to another host, which must not get the token.
+        request.add_unredirected_header(name, value) if name == "Authorization" else request.add_header(name, value)
+    return urllib.request.urlopen(request, timeout=120)
+
+
+def github_headers(accept):
+    token = os.environ.get("GH_TOKEN")
+    return {"Accept": accept, **({"Authorization": f"Bearer {token}"} if token else {})}
 
 
 def github(path):
-    token = os.environ.get("GH_TOKEN")
-    headers = {"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})}
     try:
-        with fetch(f"https://api.github.com/{path}", headers) as response:
+        with fetch(f"https://api.github.com/{path}", github_headers("application/vnd.github+json")) as response:
             return json.load(response)
     except urllib.error.HTTPError as err:
         raise Problem(f"GitHub answered {err.code} for {path}") from err
 
 
-def inspect(app_id, platform, kind, asset, signature):
+def save(source, target):
+    """Writes a response to a file and returns the hash of it."""
+    digest = hashlib.sha256()
+    with source as response, target.open("wb") as out:
+        while chunk := response.read(1 << 20):
+            digest.update(chunk)
+            out.write(chunk)
+    return digest.hexdigest()
+
+
+def keep(store, target, sha256, name):
+    """Gives a file of a private repository to the store and returns its address there."""
+    name = re.sub(r"[^A-Za-z0-9._+-]", "-", name).lstrip(".")
+    path = f"/files/{sha256}/{name}"
+    with target.open("rb") as data:
+        send(store, "/api/v1" + path, "application/octet-stream", data, "PUT", {"Content-Length": str(target.stat().st_size)})
+    return path
+
+
+def private_video(store, repository, link):
+    """The video of a private repository, uploaded. Its link in store.toml leads to nobody else."""
+    found = re.fullmatch(rf"https://github\.com/{re.escape(repository)}/(?:blob|raw)/([^/]+)/(.+\.(?:mp4|webm))", link, re.I)
+    if not found:
+        raise Problem(f"video: must be the GitHub link of an .mp4 or .webm file in {repository}")
+    ref, path = found[1], urllib.parse.unquote(found[2])
+    with tempfile.TemporaryDirectory() as temp:
+        target = Path(temp, "video")
+        try:
+            sha256 = save(fetch(f"https://api.github.com/repos/{repository}/contents/{urllib.parse.quote(path)}?ref={urllib.parse.quote(ref, safe='')}", github_headers("application/vnd.github.raw+json")), target)
+        except urllib.error.HTTPError as err:
+            raise Problem(f"video: GitHub answered {err.code} for {path}") from err
+        return keep(store, target, sha256, Path(path).name)
+
+
+def inspect(app_id, platform, kind, asset, signature, store=None):
+    """What a release file is. With `store` the repository is private, and the file is uploaded there."""
     with tempfile.TemporaryDirectory() as temp:
         target = Path(temp, "app" + Path(asset["name"]).suffix)
-        digest = hashlib.sha256()
         # Without a token: the clients have none either, so this also proves that everybody can download it.
-        with fetch(asset["browser_download_url"]) as response, target.open("wb") as out:
-            while chunk := response.read(1 << 20):
-                digest.update(chunk)
-                out.write(chunk)
+        source = fetch(asset["url"], github_headers("application/octet-stream")) if store else fetch(asset["browser_download_url"])
+        sha256 = save(source, target)
         item = {
             "platform": platform,
             "arch": desktop_arch(asset["name"]),
             "kind": kind,
             "url": asset["browser_download_url"],
             "size": target.stat().st_size,
-            "sha256": digest.hexdigest(),
+            "sha256": sha256,
         }
         if kind == "apk":
             facts = parse_badging(run(build_tool("aapt2"), "dump", "badging", target))
@@ -164,7 +203,9 @@ def inspect(app_id, platform, kind, asset, signature):
                 raise Problem(f"{asset['name']} is {package}, but store.toml says {app_id}")
             item |= facts
             item["cert_sha256"] = parse_certificate(run(build_tool("apksigner"), "verify", "--print-certs", target))
-        if signature:
+        if store:
+            item["url"] = keep(store, target, sha256, asset["name"])
+        elif signature:
             with fetch(signature["browser_download_url"]) as response:
                 item["signature"] = response.read().decode().strip()
         return item
@@ -200,10 +241,10 @@ def form(manifest, icon, shots):
     return f"multipart/form-data; boundary={boundary}", bytes(body + f"--{boundary}--\r\n".encode())
 
 
-def send(store, path, content_type=None, body=b""):
-    headers = {"Authorization": f"Bearer {oidc_token(store)}", **({"Content-Type": content_type} if content_type else {})}
+def send(store, path, content_type=None, body=b"", method="POST", more=None):
+    headers = {"Authorization": f"Bearer {oidc_token(store)}", **({"Content-Type": content_type} if content_type else {}), **(more or {})}
     try:
-        with fetch(store + path, headers, body, "POST") as response:
+        with fetch(store + path, headers, body, method) as response:
             return response.read().decode()
     except urllib.error.HTTPError as err:
         text = err.read().decode(errors="replace")
@@ -224,26 +265,37 @@ def main():
     if not tag:
         raise Problem("the input `tag` is missing")
     info, description, icon, shots = read_folder(os.environ.get("FOLDER") or "store")
+    about = github(f"repos/{repository}")
+    private = about["private"]
     release = github(f"repos/{repository}/releases/tags/{urllib.parse.quote(tag, safe='')}")
     assets = {a["name"]: a for a in release["assets"]}
     artifacts = []
     for platform, kind, asset in pick_assets(info["files"], release["assets"]) if info["files"] else []:
         print(f"Inspecting {asset['name']}", flush=True)
-        artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig")))
+        artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig"), store if private else None))
+    notes, video = release.get("body") or "", info.get("video")
+    if private:
+        # The page of the store is public. Release notes of a private repository can name things that are not.
+        written = Path(os.environ.get("FOLDER") or "store", "changelog.md")
+        notes = written.read_text("utf-8") if written.is_file() else ""
+        if not notes:
+            print("::warning::The repository is private and has no changelog.md in its store folder, so the store shows no notes")
+        video = private_video(store, repository, video) if video else None
     manifest = {
         **{key: info[key] for key in REQUIRED},
         "website": info.get("website"),
         "web": info.get("web"),
-        "video": info.get("video"),
+        "video": video,
         "description": description,
         "version": tag.removeprefix("v"),
-        "notes": release.get("body") or "",
+        "notes": notes,
         "published_at": release["published_at"],
         "artifacts": artifacts,
         # The newest hundred are enough for a list that people read.
-        "history": history(github(f"repos/{repository}/releases?per_page=100")),
+        "history": [] if private else history(github(f"repos/{repository}/releases?per_page=100")),
         "repository": repository,
-        "repository_id": github(f"repos/{repository}")["id"],
+        "repository_id": about["id"],
+        "private": private,
     }
     print(send(store, "/api/v1/publish", *form(manifest, icon, shots)))
 

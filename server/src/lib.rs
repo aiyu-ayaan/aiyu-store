@@ -1,8 +1,10 @@
 //! The catalog of Aiyu Store. App files stay on GitHub Releases; this server knows where they are and what they are.
+//! Only the files of private repositories are kept here.
 
 pub mod auth;
 mod catalog;
 pub mod db;
+mod files;
 mod media;
 mod publish;
 mod site;
@@ -15,7 +17,7 @@ use axum::{
     extract::DefaultBodyLimit,
     http::{HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use std::{env, net::SocketAddr, path::PathBuf, sync::Arc};
 use tower_http::{compression::CompressionLayer, cors::CorsLayer, services::ServeDir, set_header::SetResponseHeaderLayer};
@@ -67,6 +69,7 @@ pub struct AppState {
 impl AppState {
     pub async fn open(config: Config) -> anyhow::Result<Arc<Self>> {
         tokio::fs::create_dir_all(config.data_dir.join("media")).await.context("create the data folder")?;
+        tokio::fs::create_dir_all(config.data_dir.join("files")).await?;
         let db = db::open(&config.data_dir.join("store.db")).await?;
         if config.owner_id.is_none() {
             tracing::warn!("GITHUB_OWNER_ID is not set: publishing is off");
@@ -76,22 +79,28 @@ impl AppState {
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
-    let media = Router::new().fallback_service(ServeDir::new(state.config.data_dir.join("media"))).layer(
-        // Named by content, so a file never changes.
-        SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, |res: &Response<_>| {
-            res.status().is_success().then(|| HeaderValue::from_static("public, max-age=31536000, immutable"))
-        }),
-    );
+    let folder = |name: &str| {
+        Router::new().fallback_service(ServeDir::new(state.config.data_dir.join(name))).layer(
+            // Named by content, so a file never changes.
+            SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, |res: &Response<_>| {
+                res.status().is_success().then(|| HeaderValue::from_static("public, max-age=31536000, immutable"))
+            }),
+        )
+    };
+    let (media, files) = (folder("media"), folder("files"));
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/api/v1/catalog", get(catalog::list))
         .route("/api/v1/apps/{id}", get(catalog::app))
         .route("/api/v1/updater/{target}/{arch}/{version}", get(catalog::updater))
         .route("/api/v1/publish", post(publish::publish).layer(DefaultBodyLimit::max(MAX_BODY)))
+        .route("/api/v1/files/{sha256}/{name}", put(files::upload))
         .route("/api/v1/apps/{id}/unlist", post(publish::unlist))
         .nest_service("/media", media)
         .fallback(site::page)
         .layer(CompressionLayer::new())
+        // Not compressed: they are already, and a player asks for parts of them.
+        .nest_service("/files", files)
         // Everything readable is public; the desktop app and local development come from another origin.
         .layer(CorsLayer::new().allow_origin(tower_http::cors::Any).allow_methods([Method::GET]))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))

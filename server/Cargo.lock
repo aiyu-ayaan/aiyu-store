@@ -33,6 +33,7 @@ dependencies = [
  "axum",
  "chrono",
  "hex",
+ "http-body-util",
  "image",
  "jsonwebtoken",
  "libwebp-sys",

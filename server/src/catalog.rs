@@ -30,6 +30,7 @@ impl Cache {
 struct AppRow {
     id: String,
     repository: String,
+    private: bool,
     name: String,
     tagline: String,
     description: String,
@@ -197,7 +198,7 @@ pub async fn app(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> 
         "website": app.website,
         "web": app.web,
         "video": app.video,
-        "repository": app.repository,
+        "repository": (!app.private).then_some(&app.repository),
         "description": app.description,
         "description_html": html(&app.description),
         "updated_at": app.updated_at,

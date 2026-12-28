@@ -7,6 +7,7 @@ use axum::{
 };
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, encode};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     io::Cursor,
     path::PathBuf,
@@ -132,6 +133,7 @@ fn claims(repository: &str, id: u64) -> Value {
         "repository_owner_id": OWNER.to_string(),
         "ref": "refs/heads/master",
         "run_id": "42",
+        "repository_visibility": "public",
     })
 }
 
@@ -203,6 +205,56 @@ async fn the_page_has_the_video_and_all_changes() {
     assert_eq!(versions, ["1.1.0", "1.0.0", "1.0.0-beta.1"]); // a later one has its own publish
     // Only what has files can be installed.
     assert!(page["builds"].as_array().unwrap().iter().all(|b| b["version"] == "1.1.0"));
+}
+
+#[tokio::test]
+async fn a_private_repository_stays_private() {
+    let store = Store::new().await;
+    // It was public once.
+    assert_eq!(store.publish(&tasker(), &manifest("1.0.0-beta.1")).await.0, StatusCode::OK);
+    let mut private = claims("aiyu/tasker", 10);
+    private["repository_visibility"] = json!("private");
+    let token = sign(&private, 0);
+    assert_eq!(store.publish(&token, &manifest("1.0.0")).await.0, StatusCode::UNPROCESSABLE_ENTITY, "files on GitHub that nobody can load");
+
+    let sha256 = hex::encode(Sha256::digest(b"the app"));
+    let put = |token: &str, name: &str, body: &'static [u8]| {
+        Request::put(format!("/api/v1/files/{sha256}/{name}")).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::from(body)).unwrap()
+    };
+    for (key, name, body, wanted) in [
+        ("none", "a.apk", &b"the app"[..], StatusCode::UNAUTHORIZED),
+        (&token, "a.html", b"the app", StatusCode::UNPROCESSABLE_ENTITY),
+        (&token, "..%2Fa.apk", b"the app", StatusCode::UNPROCESSABLE_ENTITY),
+        (&token, "a.apk", b"another", StatusCode::UNPROCESSABLE_ENTITY),
+        (&token, "a.apk", b"the app", StatusCode::CREATED),
+        (&token, "a.apk", b"the app", StatusCode::NO_CONTENT),
+        (&token, "a.mp4", b"the app", StatusCode::CREATED),
+    ] {
+        assert_eq!(store.send(put(key, name, body)).await.0, wanted, "{name}");
+    }
+    let mut m = manifest("1.0.0");
+    let mut file = m["artifacts"][0].clone();
+    file["url"] = json!(format!("/files/{sha256}/a.{}", if file["kind"] == "apk" { "apk" } else { "mp4" }));
+    file["sha256"] = json!(sha256);
+    file["size"] = json!(7);
+    m["artifacts"] = json!([file]);
+    m["video"] = json!(format!("/files/{sha256}/a.mp4"));
+    m["history"] = json!([{ "version": "0.9.0", "notes": "internal", "published_at": "2026-11-01T10:00:00Z" }]);
+    m["website"] = json!("https://github.com/Aiyu/Tasker");
+    assert_eq!(store.publish(&token, &m).await.0, StatusCode::UNPROCESSABLE_ENTITY, "a link to the repository");
+    m["website"] = Value::Null;
+    let (status, body) = store.publish(&token, &m).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (_, page) = store.get("/api/v1/apps/com.aiyu.tasker").await;
+    let (_, catalog) = store.get("/api/v1/catalog").await;
+    assert_eq!(page["repository"], Value::Null);
+    for text in [page.to_string(), catalog.to_string()] {
+        assert!(!text.contains("aiyu/tasker") && !text.contains("internal"), "{text}");
+    }
+    let part = Request::get(format!("/files/{sha256}/a.apk")).header(header::RANGE, "bytes=4-6").body(Body::empty()).unwrap();
+    let (status, _, body) = store.send(part).await;
+    assert_eq!((status, &body[..]), (StatusCode::PARTIAL_CONTENT, &b"app"[..]));
 }
 
 #[tokio::test]
