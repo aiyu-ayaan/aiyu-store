@@ -7,7 +7,7 @@
   import AppIcon from './AppIcon.svelte';
   import Uninstall from './Uninstall.svelte';
 
-  let { app, index = 0, place = 'list', removable = false }: { app: App; index?: number; place?: string; removable?: boolean } = $props();
+  let { app, index = 0, place = 'list', removable = false, step = false }: { app: App; index?: number; place?: string; removable?: boolean; step?: boolean } = $props();
   const build = $derived(store.build(app));
   // Rows rise at the start only. Coming back to the list must not look like loading it again.
   const rises = !document.documentElement.dataset.direction;
@@ -17,7 +17,7 @@
   <AppIcon {app} {place} />
   <div class="text">
     <h3><a href={`/apps/${app.id}`} onclick={(event) => link(event, place)}>{app.name}</a>{#if build && build.channel !== 'stable'}<span class="label">{build.channel}</span>{/if}</h3>
-    <p class="soft">{app.tagline}</p>
+    <p class="soft">{step && build ? `${store.installed[app.id]?.version} to ${build.version}` : app.tagline}</p>
     {#if !store.native || !store.fits(app)}<p class="platforms">{runsOn(app)}</p>{/if}
   </div>
   {#if store.native}<div class="act">{#if removable}<Uninstall {app} />{/if}<ActionButton {app} /></div>{/if}

@@ -9,7 +9,7 @@ const views = {
   hooks: {
     'astro:server:setup': ({ server }) => {
       server.middlewares.use((request, _, next) => {
-        if (/^\/(apps\/|library|get)/.test(request.url)) request.url = '/';
+        if (/^\/(apps\/|library|updates|get)/.test(request.url)) request.url = '/';
         next();
       });
     },
