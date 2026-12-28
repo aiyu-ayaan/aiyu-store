@@ -3,6 +3,7 @@ name = "Tasker"
 tagline = "Self-hosted project manager for teams"
 category = "productivity"
 website = "https://github.com/aiyu-ayaan/tasker"
+video = "https://github.com/aiyu-ayaan/tasker/blob/master/tasker-launch-v2.mp4"
 
 [files]
 android = ["Tasker-*.apk"]

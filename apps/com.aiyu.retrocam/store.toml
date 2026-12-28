@@ -3,6 +3,7 @@ name = "RetroCam"
 tagline = "Retro film and CCD camera"
 category = "photography"
 website = "https://github.com/aiyu-ayaan/retro-cam"
+video = "https://github.com/aiyu-ayaan/retro-cam/blob/master/intro.mp4"
 
 [files]
 android = ["RetroCam-*.apk"]

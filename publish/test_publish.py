@@ -80,6 +80,16 @@ class Files(unittest.TestCase):
         self.assertEqual(publish.desktop_arch("Tasker-1.0.AppImage"), "x86_64")
 
 
+class History(unittest.TestCase):
+    def test_keeps_published_versions(self):
+        def release(tag, draft=False):
+            return {"tag_name": tag, "draft": draft, "body": None, "published_at": "2026-12-01T10:00:00Z"}
+
+        tags = ["v1.0.0", "1.1.0-beta.1", "nightly", "v1.2", "v1.0.01", "v1.0.0-01"]
+        found = publish.history([*map(release, tags), release("v3.0.0", draft=True)])
+        self.assertEqual([f["version"] for f in found], ["1.0.0", "1.1.0-beta.1"])
+
+
 class Apk(unittest.TestCase):
     def test_badging(self):
         facts = publish.parse_badging(BADGING)

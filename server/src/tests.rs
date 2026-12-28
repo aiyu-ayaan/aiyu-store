@@ -189,6 +189,23 @@ async fn a_publish_shows_in_the_catalog() {
 }
 
 #[tokio::test]
+async fn the_page_has_the_video_and_all_changes() {
+    let store = Store::new().await;
+    let mut m = manifest("1.1.0");
+    m["video"] = json!("https://github.com/aiyu/tasker/blob/master/res/launch.mp4");
+    let past = |version: &str| json!({ "version": version, "notes": format!("Old {version}"), "published_at": "2026-11-01T10:00:00Z" });
+    m["history"] = json!([past("1.0.0"), past("1.0.0-beta.1"), past("2.0.0")]);
+    let (status, body) = store.publish(&tasker(), &m).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, page) = store.get("/api/v1/apps/com.aiyu.tasker").await;
+    assert_eq!(page["video"], "https://github.com/aiyu/tasker/raw/master/res/launch.mp4");
+    let versions: Vec<_> = page["releases"].as_array().unwrap().iter().map(|r| r["version"].as_str().unwrap()).collect();
+    assert_eq!(versions, ["1.1.0", "1.0.0", "1.0.0-beta.1"]); // a later one has its own publish
+    // Only what has files can be installed.
+    assert!(page["builds"].as_array().unwrap().iter().all(|b| b["version"] == "1.1.0"));
+}
+
+#[tokio::test]
 async fn a_web_app_needs_no_files() {
     let store = Store::new().await;
     let mut m = manifest("1.0.0");
@@ -244,13 +261,16 @@ async fn an_app_id_belongs_to_its_first_repository() {
 #[tokio::test]
 async fn broken_manifests_are_refused_and_change_nothing() {
     let store = Store::new().await;
-    let cases: [(&str, fn(&mut Value)); 7] = [
+    let cases: [(&str, fn(&mut Value)); 10] = [
         ("foreign download", |m| m["artifacts"][0]["url"] = json!("https://example.com/Tasker.apk")),
         ("other repository's release", |m| m["artifacts"][0]["url"] = json!("https://github.com/aiyu/tasker2/releases/download/v1/x.apk")),
         ("apk without certificate", |m| m["artifacts"][0]["cert_sha256"] = Value::Null),
         ("apk for linux", |m| m["artifacts"][0]["platform"] = json!("linux")),
         ("version", |m| m["version"] = json!("v1")),
         ("nothing to install", |m| m["artifacts"] = json!([])),
+        ("video of another repository", |m| m["video"] = json!("https://github.com/aiyu/other/blob/master/a.mp4")),
+        ("video outside the repository", |m| m["video"] = json!("https://github.com/aiyu/tasker/raw/../../other/a.mp4")),
+        ("video that does not play", |m| m["video"] = json!("https://github.com/aiyu/tasker/blob/master/a.html")),
         ("web app without https", |m| m["web"] = json!("javascript:alert(1)")),
     ];
     for (name, change) in cases {

@@ -2,7 +2,8 @@ id = "com.aiyu.domus"
 name = "Domus"
 tagline = "Self-hosted, local-first smart home hub"
 category = "smart-home"
-website = "https://github.com/aiyu-ayaan/Domus-Rust"
+website = "https://github.com/aiyu-ayaan/Domus"
+video = "https://github.com/aiyu-ayaan/Domus/blob/master/res/domus.mp4"
 
 [files]
 android = ["Domus-*.apk"]

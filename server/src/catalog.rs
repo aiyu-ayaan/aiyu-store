@@ -36,6 +36,7 @@ struct AppRow {
     category: String,
     website: Option<String>,
     web: Option<String>,
+    video: Option<String>,
     updated_at: String,
 }
 
@@ -195,6 +196,7 @@ pub async fn app(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> 
         "category": app.category,
         "website": app.website,
         "web": app.web,
+        "video": app.video,
         "repository": app.repository,
         "description": app.description,
         "description_html": html(&app.description),

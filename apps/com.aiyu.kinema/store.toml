@@ -3,6 +3,7 @@ name = "Kinema"
 tagline = "Fast self-hosted media server"
 category = "media"
 website = "https://github.com/aiyu-ayaan/Kinema"
+video = "https://github.com/aiyu-ayaan/Kinema/blob/master/Kinema.mp4"
 
 [files]
 android = ["Kinema-*.apk"]

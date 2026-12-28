@@ -10,6 +10,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_icon_color.sql"),
     include_str!("../migrations/0003_web.sql"),
+    include_str!("../migrations/0004_video.sql"),
 ];
 
 pub async fn open(path: &Path) -> anyhow::Result<Db> {

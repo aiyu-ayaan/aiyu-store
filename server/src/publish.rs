@@ -24,15 +24,29 @@ struct Manifest {
     /// Where the app runs in a browser. Such an app needs no files.
     #[serde(default)]
     web: Option<String>,
+    /// The launch video, as a link into the repository or one of its releases.
+    #[serde(default)]
+    video: Option<String>,
     description: String,
     version: String,
     #[serde(default)]
     notes: String,
     published_at: chrono::DateTime<chrono::Utc>,
     artifacts: Vec<Artifact>,
+    /// The releases before this one, for the list of changes. They cannot be installed from here.
+    #[serde(default)]
+    history: Vec<Past>,
     /// Whose app this is. Only the store's own repository may name another one than itself.
     repository: String,
     repository_id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Past {
+    version: Version,
+    notes: String,
+    published_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +76,15 @@ fn is_sha256(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// GitHub's page of a file becomes the file itself.
+fn video_file(link: &str, repository: &str) -> Option<String> {
+    let path = link.strip_prefix(&format!("https://github.com/{repository}/"))?;
+    let path = path.strip_prefix("blob/").map(|p| format!("raw/{p}")).unwrap_or_else(|| path.into());
+    let inside = path.starts_with("raw/") || path.starts_with("releases/download/");
+    let plays = path.ends_with(".mp4") || path.ends_with(".webm");
+    (inside && plays && !path.contains("..") && !path.contains(['?', '#', '\\'])).then(|| format!("https://github.com/{repository}/{path}"))
+}
+
 impl Manifest {
     fn check(&self) -> Result<Version, String> {
         let slug = |text: &str, extra: &[u8]| {
@@ -82,6 +105,9 @@ impl Manifest {
             if link.as_deref().is_some_and(|l| !l.starts_with("https://")) {
                 return Err(format!("{field}: must start with https://"));
             }
+        }
+        if self.video.as_deref().is_some_and(|v| video_file(v, &self.repository).is_none()) {
+            return Err(format!("video: must be the GitHub link of an .mp4 or .webm file in {}", self.repository));
         }
         let version = Version::parse(&self.version).map_err(|e| format!("version {}: {e}", self.version))?;
         if self.artifacts.is_empty() && self.web.is_none() {
@@ -178,10 +204,10 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
         // The owner is checked again here: two first publishes may have raced. An unlisted app stays hidden when its
         // next release publishes itself; only the store's own repository lists it again.
         let changed = sqlx::query(
-            "INSERT INTO apps (id, repository_id, repository, name, tagline, description, category, website, created_at, updated_at, web)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?11)
+            "INSERT INTO apps (id, repository_id, repository, name, tagline, description, category, website, created_at, updated_at, web, video)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?11, ?12)
              ON CONFLICT (id) DO UPDATE SET repository = ?3, name = ?4, tagline = ?5, description = ?6, category = ?7, website = ?8,
-                listed = MAX(listed, ?10), updated_at = ?9, web = ?11
+                listed = MAX(listed, ?10), updated_at = ?9, web = ?11, video = ?12
              WHERE repository_id = ?2",
         )
         .bind(&manifest.id)
@@ -195,6 +221,7 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
         .bind(&now)
         .bind(publisher.is_store)
         .bind(&manifest.web)
+        .bind(manifest.video.as_deref().and_then(|v| video_file(v, &manifest.repository)))
         .execute(&mut *tx)
         .await?;
         if changed.rows_affected() == 0 {
@@ -226,6 +253,19 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
     .bind(manifest.published_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
     .fetch_one(&mut *tx)
     .await?;
+    for past in manifest.history.iter().filter(|p| p.version < version) {
+        sqlx::query(
+            "INSERT INTO releases (app_id, version, channel, notes, published_at) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (app_id, version) DO UPDATE SET notes = ?4",
+        )
+        .bind(&manifest.id)
+        .bind(past.version.to_string())
+        .bind(channel(&past.version))
+        .bind(&past.notes)
+        .bind(past.published_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+        .execute(&mut *tx)
+        .await?;
+    }
     // A release can be rebuilt in place, with other files under the same version.
     sqlx::query("DELETE FROM artifacts WHERE release_id = ?").bind(release).execute(&mut *tx).await?;
     for a in &manifest.artifacts {

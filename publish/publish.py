@@ -20,6 +20,10 @@ from pathlib import Path
 
 KINDS = {".apk": "apk", ".appimage": "appimage", ".deb": "deb", ".exe": "exe"}
 PLATFORMS = {"android": {"apk"}, "linux": {"appimage", "deb"}, "windows": {"exe"}}
+# https://semver.org, where 01 is no number and a pre-release has no empty part.
+NUMBER = r"(?:0|[1-9]\d*)"
+PART = rf"(?:{NUMBER}|\d*[A-Za-z-][0-9A-Za-z-]*)"
+SEMVER = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}(?:-{PART}(?:\.{PART})*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?", re.A)
 REQUIRED = ("id", "name", "tagline", "category")
 
 
@@ -39,7 +43,7 @@ def read_folder(folder):
     missing = [key for key in REQUIRED if not isinstance(info.get(key), str) or not info[key].strip()]
     if missing:
         raise Problem(f"store.toml needs {', '.join(missing)}")
-    unknown = set(info) - {*REQUIRED, "website", "web", "files"}
+    unknown = set(info) - {*REQUIRED, "website", "web", "video", "files"}
     if unknown:
         raise Problem(f"store.toml has unknown keys: {', '.join(sorted(unknown))}")
     # A web app has an address in place of files.
@@ -166,6 +170,16 @@ def inspect(app_id, platform, kind, asset, signature):
         return item
 
 
+def history(releases):
+    """The notes of the published releases. Tags that are no version have no place in the list."""
+    found = []
+    for release in releases:
+        version = release["tag_name"].removeprefix("v")
+        if not release["draft"] and SEMVER.fullmatch(version):
+            found.append({"version": version, "notes": release.get("body") or "", "published_at": release["published_at"]})
+    return found
+
+
 def oidc_token(audience):
     url, secret = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"), os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
     if not url or not secret:
@@ -220,11 +234,14 @@ def main():
         **{key: info[key] for key in REQUIRED},
         "website": info.get("website"),
         "web": info.get("web"),
+        "video": info.get("video"),
         "description": description,
         "version": tag.removeprefix("v"),
         "notes": release.get("body") or "",
         "published_at": release["published_at"],
         "artifacts": artifacts,
+        # The newest hundred are enough for a list that people read.
+        "history": history(github(f"repos/{repository}/releases?per_page=100")),
         "repository": repository,
         "repository_id": github(f"repos/{repository}")["id"],
     }
