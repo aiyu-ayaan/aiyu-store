@@ -14,7 +14,9 @@
     "android": "cd android && ./gradlew installPreview",
     "android:test": "cd android && ./gradlew testDebugUnitTest",
     "action:test": "python3 -m unittest discover -s publish -p \"test_*.py\"",
-    "test": "pnpm server:test && pnpm action:test && pnpm --filter @aiyu-store/web test"
+    "mcp": "python3 mcp/server.py",
+    "mcp:test": "python3 -m unittest discover -s mcp -p \"test_*.py\"",
+    "test": "pnpm server:test && pnpm action:test && pnpm mcp:test && pnpm --filter @aiyu-store/web test"
   },
   "packageManager": "pnpm@12.4.2"
 }
