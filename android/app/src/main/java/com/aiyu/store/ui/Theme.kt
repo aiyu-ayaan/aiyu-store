@@ -47,8 +47,8 @@ private val StoreType = Typography().run {
     )
 }
 
-/** The green of the mark, for devices without colours of their own. */
-private val Seed = Color(0xFF2E9E63)
+/** The orange of the mark, for devices without colours of their own. */
+private val Seed = Color(0xFFE65A0A)
 
 @Composable
 fun StoreTheme(content: @Composable () -> Unit) {
