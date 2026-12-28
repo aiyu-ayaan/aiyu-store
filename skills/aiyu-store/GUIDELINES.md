@@ -150,6 +150,8 @@ The MCP server of the store has these tools:
 | Tool | What it does |
 | --- | --- |
 | `publishing_guidelines` | This text, with the address of the store and its repository |
+| `read_app` | The files of a listing, with `store.toml`, description and changelog |
+| `update_app` | Changes texts, icon, screenshots and video: checks them, then pushes one commit to `store/` in the repository of the app |
 | `check_app` | Checks the pushed `store/` folder against a release. Publishes nothing |
 | `publish_app` | Checks, then starts the workflow `publish-app.yml` of the store's repository with `gh` |
 | `unlist_app` | Hides an app. `publish_app` lists it again |
@@ -162,6 +164,11 @@ The MCP server of the store has these tools:
 4. `publish_app` only when the user asked to publish: everybody can see the listing.
 5. `publish_status` until the run is `completed` with `success`. Before that the app is not published. Report a failure
    with its reason.
+
+To change a listing: `read_app`, then `update_app` with only what changes, then `publish_app` with the newest tag. An
+older tag does not change the listing. Pictures and videos are given as absolute paths on the computer of the MCP server,
+at most 100 MB each. For a video also set `video` in `store.toml`, such as
+`https://github.com/<repository>/blob/<branch>/store/launch.mp4`.
 
 An app goes to Aiyu Store and nowhere else. Do not upload files to the store's server yourself: it accepts only runs of
 GitHub Actions. For later releases, add the job from [The workflow](#the-workflow), so nobody has to publish by hand.

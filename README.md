@@ -9,7 +9,7 @@ One place to find, install and update the applications made by aiyu-ayaan. In de
 | `desktop/` | Tauri app for Linux and Windows |
 | `android/` | Android app, Jetpack Compose with Material 3 Expressive |
 | `publish/` | GitHub Action that publishes a release to the store |
-| `mcp/` | MCP server: AI agents read the guidelines and publish apps |
+| `mcp/` | MCP server: AI agents read the guidelines, publish apps and change their listings |
 | `skills/aiyu-store/` | [Publishing guidelines](skills/aiyu-store/GUIDELINES.md), and the skill that lets an AI agent follow them |
 
 ## Development
@@ -31,7 +31,8 @@ next release does the same, and the store offers the update. The rules are in th
 
 ## MCP server for AI agents
 
-Runs on a computer where `gh` is signed in with an account that may start workflows in the store's repository.
+Needs Python 3.11, git and `gh`, signed in with an account that may start workflows in the store's repository and push to
+the repositories of the apps.
 
 1. Copy `.env.example` to `.env`. Set the link `MCP_URL` and the key `MCP_AUTH_KEY` (`openssl rand -hex 32`).
 2. `pnpm mcp`
@@ -41,7 +42,7 @@ Runs on a computer where `gh` is signed in with an account that may start workfl
 (. ./.env && claude mcp add --scope user --transport http aiyu-store "$MCP_URL" --header "Authorization: Bearer $MCP_AUTH_KEY")
 ```
 
-Whoever has the key can publish apps of the account in `STORE_REPOSITORY`. Keep it out of repositories, and use an
+Whoever has the key can publish and hide apps of the account in `STORE_REPOSITORY`, and push to their `store/` folders. Keep it out of repositories, and use an
 `https://` link as soon as agents connect from another computer. To change the key, edit `.env` and start the server again.
 
 ## Hosting
