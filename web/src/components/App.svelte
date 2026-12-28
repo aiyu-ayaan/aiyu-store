@@ -58,7 +58,7 @@
   {#if !store.welcome}
     <header class={['bar', { framed: store.native }]}>
       <div class="wrap">
-        <a class="brand" href="/" onclick={link}><span class="logo"><Logo /></span>Aiyu Store</a>
+        <a class="brand" href="/" onclick={link} aria-label="Aiyu Store"><span class="logo"><Logo /></span><span class="name">Aiyu Store</span></a>
         <nav aria-label="Main">
           {#if store.native}
             {@render tab('/', 'Apps', 'grid')}
@@ -108,4 +108,6 @@
   .ring .done { stroke: var(--good); transition: stroke-dasharray 0.25s linear; }
   main { padding-bottom: 5rem; }
   @media (max-width: 480px) { .wide { display: none; } .brand { font-size: 0.98rem; } .tab { padding-inline: 0.75rem; } }
+  /* The buttons of the window need the space. */
+  @media (max-width: 600px) { .framed :is(.name, .tab > :global(svg:not(.ring))) { display: none; } }
 </style>
