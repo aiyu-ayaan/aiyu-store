@@ -12,7 +12,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: http://127.0.0.1:8090; media-src https: http://127.0.0.1:8090; connect-src ipc: http://ipc.localhost https://store.aiyu.co.in http://127.0.0.1:8090",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: http://127.0.0.1:8090; media-src https: http://127.0.0.1:8090; connect-src ipc: http://ipc.localhost https: http://127.0.0.1:8090",
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

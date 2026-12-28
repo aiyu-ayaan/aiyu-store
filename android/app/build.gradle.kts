@@ -14,6 +14,10 @@ val keystore = Properties().apply {
 // Name and number of the release, from the root package.json.
 val manifest = groovy.json.JsonSlurper().parse(rootProject.file("../package.json")) as Map<*, *>
 
+// Address of the store in a release. GitHub Actions passes the variable STORE_URL of the repository.
+val storeUrl = System.getenv("STORE_URL")?.trimEnd('/')?.ifBlank { null } ?: "https://store.aiyu.co.in"
+require(storeUrl.startsWith("https://")) { "STORE_URL must start with https://" }
+
 android {
     namespace = "com.aiyu.store"
     compileSdk = 37
@@ -48,7 +52,7 @@ android {
             isShrinkResources = true
             signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            buildConfigField("String", "STORE_URL", "\"https://store.aiyu.co.in\"")
+            buildConfigField("String", "STORE_URL", "\"$storeUrl\"")
         }
     }
 
