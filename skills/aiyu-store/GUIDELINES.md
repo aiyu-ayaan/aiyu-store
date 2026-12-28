@@ -119,6 +119,8 @@ The action uploads the app files, the video and the pictures to the store, which
 most. With `files: github` below `tag`, app files and video stay on GitHub and the store only links to them. When a newer
 release arrives, the store deletes the files it replaced.
 
+**From an AI agent:** the [MCP server](#for-ai-agents) starts the same publish for a release that already exists.
+
 **By hand:** the store's own repository can publish for the others from its folder `apps/<id>/`.
 
 ## Apps that are not open source
@@ -140,3 +142,25 @@ GH_TOKEN=$(gh auth token) python3 publish/publish.py --check path/to/store owner
 ```
 
 Nothing is published. The second form also looks whether the file patterns fit a real release. Python 3.11 is enough.
+
+## For AI agents
+
+The MCP server of the store has these tools:
+
+| Tool | What it does |
+| --- | --- |
+| `publishing_guidelines` | This text, with the address of the store and its repository |
+| `check_app` | Checks the pushed `store/` folder against a release. Publishes nothing |
+| `publish_app` | Checks, then starts the workflow `publish-app.yml` of the store's repository with `gh` |
+| `publish_status` | The last runs, or one run with its error log |
+
+1. Prepare `store/` in the repository of the app, by the rules above. Never make up facts, pictures or features.
+2. The folder must be pushed to the default branch, and the GitHub Release published with its files. Commit, push and
+   release only when the user asked for it.
+3. `check_app` with the repository and the tag. Fix what it names, push, and check again.
+4. `publish_app` only when the user asked to publish: everybody can see the listing.
+5. `publish_status` until the run is `completed` with `success`. Before that the app is not published. Report a failure
+   with its reason.
+
+An app goes to Aiyu Store and nowhere else. Do not upload files to the store's server yourself: it accepts only runs of
+GitHub Actions. For later releases, add the job from [The workflow](#the-workflow), so nobody has to publish by hand.

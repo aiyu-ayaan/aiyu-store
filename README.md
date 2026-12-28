@@ -9,6 +9,7 @@ One place to find, install and update the applications made by aiyu-ayaan. In de
 | `desktop/` | Tauri app for Linux and Windows |
 | `android/` | Android app, Jetpack Compose with Material 3 Expressive |
 | `publish/` | GitHub Action that publishes a release to the store |
+| `mcp/` | MCP server: AI agents read the guidelines and publish apps |
 | `skills/aiyu-store/` | [Publishing guidelines](skills/aiyu-store/GUIDELINES.md), and the skill that lets an AI agent follow them |
 
 ## Development
@@ -27,6 +28,21 @@ A project holds a `store/` folder and calls the action of `publish/` in its rele
 files, the video, the pictures and the texts to the server, which knows the project by a token that GitHub signs. The
 next release does the same, and the store offers the update. The rules are in the
 [publishing guidelines](skills/aiyu-store/GUIDELINES.md).
+
+## MCP server for AI agents
+
+Runs on a computer where `gh` is signed in with an account that may start workflows in the store's repository.
+
+1. Copy `.env.example` to `.env`. Set the link `MCP_URL` and the key `MCP_AUTH_KEY` (`openssl rand -hex 32`).
+2. `pnpm mcp`
+3. Connect an agent, for example Claude Code:
+
+```sh
+(. ./.env && claude mcp add --scope user --transport http aiyu-store "$MCP_URL" --header "Authorization: Bearer $MCP_AUTH_KEY")
+```
+
+Whoever has the key can publish apps of the account in `STORE_REPOSITORY`. Keep it out of repositories, and use an
+`https://` link as soon as agents connect from another computer. To change the key, edit `.env` and start the server again.
 
 ## Hosting
 
