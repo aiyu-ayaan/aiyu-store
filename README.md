@@ -18,9 +18,14 @@ Needs pnpm, Rust and Python 3.
 
 ```sh
 pnpm install
-pnpm server      # http://127.0.0.1:8090
+pnpm dev:web      # http://localhost:4330, changes appear at once
+pnpm dev:desktop  # the desktop app, beside an installed one
+pnpm dev:android  # installs on the connected device or emulator and opens it
 pnpm test
 ```
+
+Each of the first three also starts the server on http://127.0.0.1:8090. When it runs already, pnpm says that `server`
+failed, and the rest goes on.
 
 ## How an app gets in
 
