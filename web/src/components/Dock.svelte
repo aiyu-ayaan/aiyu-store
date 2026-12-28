@@ -79,7 +79,7 @@
 </div>
 
 <style>
-  .dock { --slot: min(6.2rem, calc((100vw - 5rem) / var(--n) / 1.12)); padding-top: calc(var(--slot) * 0.6); touch-action: pan-y; }
+  .dock { --slot: min(6.2rem, calc((100vw - 2rem) / (var(--n) + 1.7) / 1.12)); padding-top: calc(var(--slot) * 0.6); touch-action: pan-y; }
   .row { display: flex; width: fit-content; margin-inline: auto; }
   a { width: calc(var(--slot) * 1.12); padding-inline: calc(var(--slot) * 0.06); transform-origin: bottom center; border-radius: 23%; animation: drop 0.9s calc(0.15s + var(--i) * 60ms) var(--spring) backwards; }
   .says { display: grid; min-height: 3.2rem; margin: 1.1rem auto 0; max-width: none; text-align: center; color: var(--soft); }

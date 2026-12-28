@@ -8,10 +8,13 @@
   import AppIcon from './AppIcon.svelte';
   import Icon from './Icon.svelte';
 
+  /** Notes with more HTML than this are cut until somebody asks for them. */
+  const LONG = 1500;
   let { id }: { id: string } = $props();
   let page = $state<AppPage | null>(null);
   let failed = $state('');
   let removing = $state(false);
+  let whole = $state(false);
 
   // The catalog knows the head of the page already, so the icon has a place to travel to at once.
   const app = $derived(store.apps.find((a) => a.id === id) ?? page);
@@ -108,10 +111,11 @@
       {#each page.releases as release, i (release.version)}
         <details open={i === 0}>
           <summary><b>{release.version}</b>{#if release.channel !== 'stable'}<span class="label">{release.channel}</span>{/if}<time class="soft" datetime={release.published_at}>{day(release.published_at)}</time></summary>
-          <div class="prose">
+          <div class={['prose', { cut: i === 0 && !whole && release.notes_html.length > LONG }]}>
             <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by the server -->
             {#if release.notes_html}{@html release.notes_html}{:else}<p class="soft">No notes for this version.</p>{/if}
           </div>
+          {#if i === 0 && !whole && release.notes_html.length > LONG}<button class="button quiet more" onclick={() => (whole = true)}>Show all notes</button>{/if}
         </details>
       {/each}
     </section>
@@ -149,6 +153,8 @@
   details::details-content { height: 0; overflow: clip; transition: height 0.4s var(--arrive), content-visibility 0.4s allow-discrete; }
   details[open]::details-content { height: auto; }
   details .prose { padding-block: 0.25rem 1.5rem; }
+  .cut { max-height: 17rem; overflow: hidden; mask-image: linear-gradient(#000 60%, transparent); }
+  .more { margin-bottom: 1.5rem; }
   summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; min-height: 3.4rem; cursor: pointer; list-style: none; }
   summary time { margin-left: auto; }
   summary:hover b { text-decoration: underline; text-underline-offset: 0.2em; }

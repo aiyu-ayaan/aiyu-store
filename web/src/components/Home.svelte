@@ -12,10 +12,13 @@
   const categories = $derived([...new Set(store.apps.map((app) => app.category))].sort());
   const words = $derived(store.query.toLowerCase().split(/\s+/).filter(Boolean));
   const found = $derived(
-    store.apps.filter((app) => {
-      const text = `${app.name} ${app.tagline} ${app.category}`.toLowerCase();
-      return (!store.category || app.category === store.category) && words.every((word) => text.includes(word));
-    }),
+    store.apps
+      .filter((app) => {
+        const text = `${app.name} ${app.tagline} ${app.category}`.toLowerCase();
+        return (!store.category || app.category === store.category) && words.every((word) => text.includes(word));
+      })
+      // What this device cannot run comes last.
+      .toSorted((a, b) => Number(store.status(a) === 'unavailable') - Number(store.status(b) === 'unavailable')),
   );
   const recent = $derived(store.apps.length >= MANY && !words.length && !store.category ? store.apps.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 4) : []);
   // Rows change places in a short list. In a long one the browser would measure every row on each key.
@@ -92,6 +95,7 @@
   .chips button:hover { color: var(--ink); background: var(--panel); }
   .chips button:active { scale: 0.94; }
   .chips button[aria-pressed='true'] { background: var(--ink); color: var(--page); }
+  @media (max-width: 640px) { .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1.9rem; padding-inline: 1.9rem; max-width: 100vw; } .chips button { flex: none; } }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 27rem), 1fr)); gap: 0.25rem 1rem; }
   .bone { height: 5.8rem; border-radius: var(--radius); background: var(--panel); animation: breathe 1.6s ease-in-out infinite alternate; }
   .empty { display: grid; justify-items: center; gap: 1rem; padding-block: 3rem; text-align: center; }

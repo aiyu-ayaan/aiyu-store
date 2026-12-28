@@ -79,8 +79,8 @@
   .bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--page) 82%, transparent); backdrop-filter: blur(18px); }
   /* At the top the light shines through. The background arrives with the first scrolling. */
   @supports (animation-timeline: scroll()) {
-    .bar { animation: cover linear both; animation-timeline: scroll(); animation-range: 0 5rem; }
-    @keyframes cover { from { background: transparent; backdrop-filter: none; } }
+    .bar { background: transparent; backdrop-filter: none; animation: cover linear both; animation-timeline: scroll(); animation-range: 0 5rem; }
+    @keyframes cover { to { background: color-mix(in srgb, var(--page) 82%, transparent); backdrop-filter: blur(18px); } }
   }
   .bar .wrap { display: flex; align-items: center; justify-content: space-between; min-height: var(--bar); }
   .brand { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-weight: 720; font-stretch: 112%; text-decoration: none; }
