@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { media } from '../lib/api.ts';
   import { platformName, size } from '../lib/format.ts';
   import { pickBuild } from '../lib/pick.ts';
   import { store } from '../lib/store.svelte.ts';
@@ -25,7 +26,7 @@
     <ul>
       {#each files as file, i (file.url)}
         <li>
-          <a class={['button big', { quiet: i > 0 }]} href={file.url}>{platformName[file.platform]}</a>
+          <a class={['button big', { quiet: i > 0 }]} href={media(file.url)}>{platformName[file.platform]}</a>
           <span class="soft">{file.version}, {file.arch}, {size(file.size)}</span>
         </li>
       {/each}

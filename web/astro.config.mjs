@@ -29,6 +29,6 @@ export default defineConfig({
   devToolbar: { enabled: false },
   vite: {
     optimizeDeps: { rolldownOptions: { plugins: [astroIds] } },
-    server: { proxy: { '/api': server, '/media': server } },
+    server: { proxy: { '/api': server, '/media': server, '/files': server } },
   },
 });
