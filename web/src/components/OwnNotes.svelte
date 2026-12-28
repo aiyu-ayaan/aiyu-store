@@ -5,7 +5,10 @@
   /** What a version of the store itself brings. */
   let { version }: { version: string } = $props();
   const page = appPage(SELF);
-  const notes = $derived(page.then(({ releases }) => releases.find((release) => release.version === version)?.notes_html));
+  const notes = $derived.by(() => {
+    const wanted = version; // Read here: inside `then` a change of it would go unnoticed.
+    return page.then(({ releases }) => releases.find((release) => release.version === wanted)?.notes_html);
+  });
 </script>
 
 {#await notes}

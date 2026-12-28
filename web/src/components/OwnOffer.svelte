@@ -4,14 +4,20 @@
   import OwnAction from './OwnAction.svelte';
   import OwnNotes from './OwnNotes.svelte';
 
-  /** Offers a new version of the store once at the start, as Domus does. */
+  /** Offers a new version of the store once at the start, as Domus does. Not a modal dialog of the browser: that would also block the buttons of the window. */
   let { update }: { update: { version: string } } = $props();
   let dialog: HTMLDialogElement;
   const busy = $derived(!!store.jobs[SELF]);
-  onMount(() => dialog.showModal());
+  const close = () => { if (!busy) store.offer = false; };
+  onMount(() => {
+    dialog.show();
+    dialog.querySelector<HTMLElement>('.act .button')?.focus();
+  });
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="offer" onclose={() => (store.offer = false)} oncancel={(event) => busy && event.preventDefault()}>
+<svelte:window onkeydown={(event) => event.key === 'Escape' && close()} />
+<div class="veil"></div>
+<dialog bind:this={dialog} aria-modal="true" aria-labelledby="offer">
   <h2 id="offer">Aiyu Store {update.version} is ready</h2>
   <p class="soft">You have {store.native?.version}. {store.native?.selfInstall ? 'The store starts again when it is done.' : 'Open the file when it is downloaded.'}</p>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scroll area must be reachable with the keyboard) -->
@@ -23,8 +29,8 @@
 </dialog>
 
 <style>
-  dialog { width: min(100% - 2rem, 32rem); max-height: 86dvh; margin: auto; padding: 1.75rem; border: 0; border-radius: 28px; background: var(--panel); color: var(--ink); animation: rise 0.45s var(--arrive); }
-  dialog::backdrop { background: rgb(12 12 14 / 0.6); }
+  dialog { position: fixed; inset: var(--bar) 0 0; z-index: 10; width: min(100% - 2rem, 32rem); max-height: calc(100dvh - var(--bar) - 1rem); overflow-y: auto; margin: auto; padding: 1.75rem; border: 0; border-radius: 28px; background: var(--panel); color: var(--ink); animation: rise 0.45s var(--arrive); }
+  .veil { position: fixed; inset: 0; z-index: 10; background: rgb(12 12 14 / 0.6); }
   p { margin-top: 0.5rem; }
   .notes { max-height: 16rem; margin-top: 1.1rem; overflow-y: auto; }
   .act { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.4rem; }

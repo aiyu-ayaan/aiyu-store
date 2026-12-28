@@ -27,6 +27,9 @@
 
   // The desktop app opens with the mark, which then travels into the bar. In a browser the page comes at once.
   let splash = $state(true);
+  // Where nothing is drawn, as in a hidden window, the animation and the transition never end.
+  onMount(() => void setTimeout(() => (splash = false), 4000));
+  const offer = $derived(!splash && !store.welcome && store.offer ? store.own : undefined);
 
   start();
   onMount(() => void store.open());
@@ -64,7 +67,7 @@
   <Splash onbuilt={() => morph(() => void (splash = false))} />
 {:else if store.connected}
   {#if !store.welcome}
-    <header class={['bar', { framed: store.native }]}>
+    <header class={['bar', { framed: store.native }]} inert={!!offer}>
       <div class="wrap">
         <a class="brand" href="/" onclick={link} aria-label="Aiyu Store"><span class="logo"><Logo /></span><span class="name">Aiyu Store</span></a>
         <nav aria-label="Main">
@@ -81,7 +84,7 @@
     </header>
   {/if}
 
-  <main>
+  <main inert={!!offer}>
     {#if id}
       {#key id}<AppView {id} />{/key}
     {:else if route.path === '/library' && store.native}
@@ -97,7 +100,7 @@
     {/if}
   </main>
   {#if about}<About onclose={() => (about = false)} />{/if}
-  {#if store.offer && store.own && !store.welcome}<OwnOffer update={store.own} />{/if}
+  {#if offer}<OwnOffer update={offer} />{/if}
 {/if}
 
 <style>
