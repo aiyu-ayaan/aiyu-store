@@ -476,6 +476,10 @@ async fn app_pages_have_their_own_title() {
     for (path, expected) in [("/", 200), ("/get", 200), ("/apps/com.aiyu.none", 404), ("/nothing", 404), ("/_astro/none.js", 404), ("/../store.db", 404)] {
         assert_eq!(get(path).await.0.as_u16(), expected, "{path}");
     }
+    for missing in ["/media/none.webp", "/files/none/a.apk"] {
+        let (status, headers, _) = get(missing).await;
+        assert_eq!((status.as_u16(), &headers[header::CACHE_CONTROL]), (404, &header::HeaderValue::from_static("no-store")), "{missing}");
+    }
     let (_, headers, js) = get("/_astro/app.js").await;
     assert_eq!(js, b"js");
     assert!(headers[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));

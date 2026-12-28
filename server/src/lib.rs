@@ -82,9 +82,10 @@ impl AppState {
 pub fn router(state: Arc<AppState>) -> Router {
     let folder = |name: &str| {
         Router::new().fallback_service(ServeDir::new(state.config.data_dir.join(name))).layer(
-            // Named by content, so a file never changes.
+            // Named by content, so a file never changes. A missing one can still arrive: a proxy must not remember that.
             SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, |res: &Response<_>| {
-                res.status().is_success().then(|| HeaderValue::from_static("public, max-age=31536000, immutable"))
+                let failed = res.status().is_client_error() || res.status().is_server_error();
+                Some(HeaderValue::from_static(if failed { "no-store" } else { "public, max-age=31536000, immutable" }))
             }),
         )
     };
