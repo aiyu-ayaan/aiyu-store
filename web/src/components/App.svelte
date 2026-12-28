@@ -12,16 +12,17 @@
   import OwnOffer from './OwnOffer.svelte';
   import Splash from './Splash.svelte';
   import My from './My.svelte';
+  import Update from './Update.svelte';
   import WindowBar from './WindowBar.svelte';
 
   const id = $derived(appId());
-  // A first installation shows at the library, everything else at My.
+  // The apps show at the library, the store itself at My.
   const running = $derived({
-    '/library': Object.entries(store.jobs).filter(([job]) => job !== SELF && !store.installed[job]),
-    '/my': Object.entries(store.jobs).filter(([job]) => job === SELF || store.installed[job]),
+    '/library': Object.entries(store.jobs).filter(([job]) => job !== SELF),
+    '/my': Object.entries(store.jobs).filter(([job]) => job === SELF),
   });
   const share = (jobs: [string, Job][]) => jobs.reduce((sum, [, job]) => sum + (job.phase === 'install' ? 1 : job.done), 0) / jobs.length;
-  const count = $derived(store.updates.length + (store.own ? 1 : 0));
+  const count = $derived({ '/library': store.updates.length, '/my': store.own ? 1 : 0 });
   let about = $state(false);
 
   // The desktop app opens with the mark, which then travels into the bar. In a browser the page comes at once.
@@ -46,14 +47,14 @@
 </script>
 
 {#snippet tab(path: '/' | '/library' | '/my', name: string, icon: 'grid' | 'shelf' | 'person')}
-  <a class="tab" href={path} onclick={link} aria-current={route.path === path ? 'page' : undefined}>
+  <a class="tab" href={path} onclick={link} aria-current={route.path === path || (path === '/my' && route.path === '/update') ? 'page' : undefined}>
     <Icon name={icon} /><span class="text">{name}</span>
     {#if path !== '/' && running[path].length}
       <svg class="ring" viewBox="0 0 24 24" role="img" aria-label={`${running[path].length} in progress`}>
         <circle cx="12" cy="12" r="9" /><circle class="done" cx="12" cy="12" r="9" pathLength="1" stroke-dasharray={`${share(running[path])} 1`} />
       </svg>
-    {:else if path === '/my' && count}
-      {#key count}<span class="count">{count}<span class="sr"> ready</span></span>{/key}
+    {:else if path !== '/' && count[path]}
+      {#key count[path]}<span class="count">{count[path]}<span class="sr"> ready</span></span>{/key}
     {/if}
   </a>
 {/snippet}
@@ -87,6 +88,8 @@
       <Library />
     {:else if route.path === '/my' && store.native}
       <My />
+    {:else if route.path === '/update' && store.native}
+      <Update />
     {:else if route.path === '/get'}
       <Get />
     {:else}

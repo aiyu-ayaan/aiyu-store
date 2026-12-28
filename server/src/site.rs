@@ -25,7 +25,7 @@ fn with_head(page: &str, head: &str) -> Option<String> {
 pub async fn page(State(state): State<Arc<AppState>>, request: Request) -> ApiResult<Response> {
     let Some(folder) = &state.config.web_dir else { return Err(ApiError::not_found()) };
     let path = request.uri().path().to_owned();
-    if !matches!(path.as_str(), "/" | "/index.html" | "/get" | "/library" | "/my") && !path.starts_with("/apps/") {
+    if !matches!(path.as_str(), "/" | "/index.html" | "/get" | "/library" | "/my" | "/update") && !path.starts_with("/apps/") {
         let mut response = ServeDir::new(folder).append_index_html_on_directories(false).oneshot(request).await?.into_response();
         if response.status().is_success() && path.starts_with("/_astro/") {
             // The names hold a hash of the content.

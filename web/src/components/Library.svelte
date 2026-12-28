@@ -4,9 +4,9 @@
   import { store } from '../lib/store.svelte.ts';
   import AppRow from './AppRow.svelte';
 
-  // What is being installed is on top. An app that is done moves down to the others.
+  // What is being installed or has an update is on top. An app that is done moves down to the others.
   const coming = $derived(store.apps.filter((app) => store.jobs[app.id] && !store.installed[app.id]));
-  const rows = $derived([...coming, ...store.apps.filter((app) => store.installed[app.id])]);
+  const rows = $derived([...coming, ...store.updates, ...store.apps.filter((app) => store.installed[app.id] && !store.updates.includes(app))]);
 
   $effect(() => void (document.title = 'Library · Aiyu Store'));
 </script>
@@ -14,11 +14,11 @@
 <div class="wrap">
   <header>
     <h1 tabindex="-1">Library</h1>
-    {#if store.updates.length}<a class="button quiet" href="/my" onclick={link}>{store.updates.length === 1 ? '1 update' : `${store.updates.length} updates`}</a>{/if}
+    {#if store.updates.length > 1}<button class="button" onclick={() => store.updateAll()} disabled={Object.keys(store.jobs).length > 0}>Update all</button>{/if}
   </header>
 
   {#each rows as app, i (app.id)}
-    <div animate:flip={{ duration: () => (stillness() ? 0 : 520) }}><AppRow {app} index={i} removable /></div>
+    <div animate:flip={{ duration: () => (stillness() ? 0 : 520) }}><AppRow {app} index={i} removable step={store.updates.includes(app)} /></div>
   {:else}
     <div class="empty">
       <p>Apps that you install from the store appear here.</p>
