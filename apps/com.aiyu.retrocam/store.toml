@@ -1,0 +1,8 @@
+id = "com.aiyu.retrocam"
+name = "RetroCam"
+tagline = "Retro film and CCD camera"
+category = "photography"
+website = "https://github.com/aiyu-ayaan/retro-cam"
+
+[files]
+android = ["RetroCam-*.apk"]

@@ -1,0 +1,53 @@
+# Adds an app to the store by hand, or hides one. For repositories whose release workflow does not publish by itself.
+name: Publish an app
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Repository of the app, such as aiyu-ayaan/tasker
+        required: true
+      tag:
+        description: Release tag, such as v1.2.0 (not needed to unlist)
+      id:
+        description: App id. Needed to unlist, or when the repository has no /store folder (apps/<id> is used then)
+      action:
+        type: choice
+        options: [publish, unlist]
+        default: publish
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: inputs.action == 'publish'
+        with:
+          repository: ${{ inputs.repository }}
+          path: app
+      - name: Find the store folder
+        id: folder
+        env:
+          ACTION: ${{ inputs.action }}
+          APP_ID: ${{ inputs.id }}
+        run: |
+          if [ "$ACTION" = unlist ]; then
+            [ -n "$APP_ID" ] || { echo "::error::Unlisting needs the app id"; exit 1; }
+          elif [ -f app/store/store.toml ]; then
+            echo "path=app/store" >> "$GITHUB_OUTPUT"
+          elif [ -n "$APP_ID" ] && [ -f "apps/$APP_ID/store.toml" ]; then
+            echo "path=apps/$APP_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::The repository has no store folder, and apps/$APP_ID does not exist here"; exit 1
+          fi
+      - uses: ./publish
+        with:
+          repository: ${{ inputs.repository }}
+          tag: ${{ inputs.tag }}
+          folder: ${{ steps.folder.outputs.path }}
+          unlist: ${{ inputs.action == 'unlist' && inputs.id || '' }}

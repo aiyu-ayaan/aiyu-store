@@ -1,0 +1,10 @@
+id = "com.aiyu.kinema"
+name = "Kinema"
+tagline = "Fast self-hosted media server"
+category = "media"
+website = "https://github.com/aiyu-ayaan/Kinema"
+
+[files]
+android = ["Kinema-*.apk"]
+linux = ["Kinema-*.AppImage"]
+windows = ["Kinema-Desktop-*-Setup.exe"]

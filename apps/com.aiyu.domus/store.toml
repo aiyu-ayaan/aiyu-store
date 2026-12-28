@@ -1,0 +1,10 @@
+id = "com.aiyu.domus"
+name = "Domus"
+tagline = "Self-hosted, local-first smart home hub"
+category = "smart-home"
+website = "https://github.com/aiyu-ayaan/Domus-Rust"
+
+[files]
+android = ["Domus-*.apk"]
+linux = ["Domus-*.AppImage"]
+windows = ["Domus-*-Setup.exe"]

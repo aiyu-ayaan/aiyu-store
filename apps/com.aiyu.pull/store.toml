@@ -1,0 +1,8 @@
+id = "com.aiyu.pull"
+name = "Pull"
+tagline = "Download manager with torrents and a browser"
+category = "tools"
+website = "https://github.com/aiyu-ayaan/Pull"
+
+[files]
+android = ["Pull-*.apk"]

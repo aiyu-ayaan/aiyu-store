@@ -1,0 +1,33 @@
+name: Publish to Aiyu Store
+description: Lists a GitHub Release in Aiyu Store, described by the /store folder of the repository.
+
+# The calling job needs `permissions: id-token: write` and an Ubuntu runner (it has the Android build tools).
+inputs:
+  tag:
+    description: Tag of the release, such as v1.2.0
+    default: ''
+  repository:
+    description: Whose release it is. Only the store's own repository may name another one.
+    default: ${{ github.repository }}
+  folder:
+    description: Folder with store.toml, description.md, icon.png and screenshots
+    default: store
+  unlist:
+    description: Hide this app id instead of publishing
+    default: ''
+  store-url:
+    description: Address of the store
+    default: https://store.aiyu.co.in
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/publish.py"
+      env:
+        TAG: ${{ inputs.tag }}
+        REPOSITORY: ${{ inputs.repository }}
+        FOLDER: ${{ inputs.folder }}
+        UNLIST: ${{ inputs.unlist }}
+        STORE_URL: ${{ inputs.store-url }}
+        GH_TOKEN: ${{ github.token }}

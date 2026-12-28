@@ -1,0 +1,93 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import publish
+
+TOML = """
+id = "com.aiyu.tasker"
+name = "Tasker"
+tagline = "Project manager"
+category = "productivity"
+[files]
+android = ["Tasker-*.apk"]
+"""
+
+BADGING = """package: name='com.aiyu.tasker' versionCode='6' versionName='0.0.1-alpha.6' platformBuildVersionName='17'
+minSdkVersion:'26'
+targetSdkVersion:'36'
+native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'
+"""
+
+
+def asset(name):
+    return {"name": name, "browser_download_url": f"https://github.com/x/y/releases/download/v1/{name}"}
+
+
+class Folder(unittest.TestCase):
+    def folder(self, toml=TOML, names=("description.md", "icon.png")):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        (root / "store.toml").write_text(toml)
+        for name in names:
+            (root / name).write_text("text")
+        return root
+
+    def test_reads_a_complete_folder(self):
+        root = self.folder()
+        for name in ("desktop/02.png", "desktop/01.png", "android/01.png", "desktop/notes.txt"):
+            path = root / "screenshots" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x")
+        info, description, _, shots = publish.read_folder(root)
+        self.assertEqual((info["name"], description), ("Tasker", "text"))
+        self.assertEqual([f"{s.parent.name}/{s.name}" for s in shots], ["android/01.png", "desktop/01.png", "desktop/02.png"])
+
+    def test_says_what_is_missing(self):
+        cases = [
+            (self.folder(names=("description.md",)), "icon.png is missing"),
+            (self.folder(TOML.replace('tagline = "Project manager"', "")), "needs tagline"),
+            (self.folder(TOML.replace("android", "ios")), r"\[files\]"),
+            (self.folder(TOML.replace("category", "categroy")), "needs category"),
+            (self.folder("id = "), "store.toml"),
+            (Path("/nowhere"), "store.toml is missing"),
+        ]
+        for root, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(publish.Problem, message):
+                publish.read_folder(root)
+
+
+class Files(unittest.TestCase):
+    def test_takes_only_what_the_patterns_name(self):
+        assets = [asset(n) for n in ("Rewire-1.1.4.apk", "Rewire-Lite-1.1.4.apk", "Rewire-Play-1.1.4.aab")]
+        picked = publish.pick_assets({"android": ["Rewire-[0-9]*.apk"]}, assets)
+        self.assertEqual([(p, k, a["name"]) for p, k, a in picked], [("android", "apk", "Rewire-1.1.4.apk")])
+
+    def test_refuses_files_that_cannot_be_installed(self):
+        with self.assertRaisesRegex(publish.Problem, "cannot be installed on android"):
+            publish.pick_assets({"android": ["*.aab"]}, [asset("App.aab")])
+        with self.assertRaisesRegex(publish.Problem, "no file"):
+            publish.pick_assets({"linux": ["*.AppImage"]}, [asset("App.exe")])
+
+    def test_processor_of_desktop_files(self):
+        self.assertEqual(publish.desktop_arch("Unpack_0.0.1_arm64.deb"), "aarch64")
+        self.assertEqual(publish.desktop_arch("Tasker-1.0.AppImage"), "x86_64")
+
+
+class Apk(unittest.TestCase):
+    def test_badging(self):
+        facts = publish.parse_badging(BADGING)
+        self.assertEqual(facts, {"package": "com.aiyu.tasker", "version_code": 6, "min_sdk": 26, "arch": "universal"})
+        self.assertEqual(publish.parse_badging(BADGING.replace(" 'armeabi-v7a' 'x86_64'", ""))["arch"], "arm64-v8a")
+        self.assertEqual(publish.parse_badging(BADGING.split("native")[0])["arch"], "universal")
+
+    def test_certificate(self):
+        line = "Signer #1 certificate SHA-256 digest: "
+        self.assertEqual(publish.parse_certificate(f"{line}{'a' * 64}\n{line}{'b' * 64}\n"), "b" * 64)
+        with self.assertRaisesRegex(publish.Problem, "not signed"):
+            publish.parse_certificate("DOES NOT VERIFY")
+
+
+if __name__ == "__main__":
+    unittest.main()

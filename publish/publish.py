@@ -1,0 +1,238 @@
+"""Lists a GitHub Release in Aiyu Store. Run by action.yml; standard library only.
+
+The app files stay on GitHub. This reads the store folder, inspects the release files and sends the store what they are.
+"""
+
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+KINDS = {".apk": "apk", ".appimage": "appimage", ".deb": "deb", ".exe": "exe"}
+PLATFORMS = {"android": {"apk"}, "linux": {"appimage", "deb"}, "windows": {"exe"}}
+REQUIRED = ("id", "name", "tagline", "category")
+
+
+class Problem(Exception):
+    """Something the person who publishes can fix."""
+
+
+def read_folder(folder):
+    """The checked store.toml, the description, the icon and the screenshots."""
+    folder = Path(folder)
+    if not (folder / "store.toml").is_file():
+        raise Problem(f"{folder}/store.toml is missing")
+    try:
+        info = tomllib.loads((folder / "store.toml").read_text("utf-8"))
+    except tomllib.TOMLDecodeError as err:
+        raise Problem(f"{folder}/store.toml: {err}") from err
+    missing = [key for key in REQUIRED if not isinstance(info.get(key), str) or not info[key].strip()]
+    if missing:
+        raise Problem(f"store.toml needs {', '.join(missing)}")
+    unknown = set(info) - {*REQUIRED, "website", "files"}
+    if unknown:
+        raise Problem(f"store.toml has unknown keys: {', '.join(sorted(unknown))}")
+    files = info.get("files")
+    if not isinstance(files, dict) or not files or set(files) - set(PLATFORMS):
+        raise Problem("store.toml needs [files] with android, linux or windows")
+    for platform, patterns in files.items():
+        if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) for p in patterns):
+            raise Problem(f"[files] {platform} must be a list of file name patterns")
+    for name in ("description.md", "icon.png"):
+        if not (folder / name).is_file():
+            raise Problem(f"{folder}/{name} is missing")
+    shots = sorted(
+        path
+        for part in ("android", "desktop")
+        for path in (folder / "screenshots" / part).glob("*")
+        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+    )
+    return info, (folder / "description.md").read_text("utf-8"), folder / "icon.png", shots
+
+
+def pick_assets(files, assets):
+    """(platform, kind, asset) for each release file that a pattern names."""
+    picked = []
+    for platform, patterns in files.items():
+        found = [a for a in assets if any(fnmatch.fnmatchcase(a["name"], p) for p in patterns)]
+        if not found:
+            # A release can be built for some platforms only.
+            print(f"::warning::No file for {platform} in this release (looked for {', '.join(patterns)})")
+        for asset in found:
+            kind = KINDS.get(Path(asset["name"]).suffix.lower())
+            if kind not in PLATFORMS[platform]:
+                raise Problem(f"{asset['name']} cannot be installed on {platform}")
+            picked.append((platform, kind, asset))
+    if not picked:
+        raise Problem("no file of the release matches the patterns in store.toml")
+    return picked
+
+
+def parse_badging(text):
+    """Package, version code, minimum SDK and processor from `aapt2 dump badging`."""
+    package = re.search(r"^package: name='([^']+)' versionCode='(\d+)'", text, re.M)
+    if not package:
+        raise Problem("aapt2 did not find a package in the APK")
+    sdk = re.search(r"^(?:minSdkVersion|sdkVersion):'(\d+)'", text, re.M)
+    native = re.search(r"^native-code: (.+)$", text, re.M)
+    processors = re.findall(r"'([^']+)'", native[1]) if native else []
+    return {
+        "package": package[1],
+        "version_code": int(package[2]),
+        "min_sdk": int(sdk[1]) if sdk else None,
+        "arch": processors[0] if len(processors) == 1 else "universal",
+    }
+
+
+def parse_certificate(text):
+    # With a rotated key the newest signer comes last.
+    found = re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", text)
+    if not found:
+        raise Problem("the APK is not signed")
+    return found[-1]
+
+
+def build_tool(name):
+    home = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+    found = [p for p in Path(home, "build-tools").glob(f"*/{name}") if home]
+    if not found:
+        raise Problem(f"{name} not found: ANDROID_HOME must point to an SDK with build tools")
+    return max(found, key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)])
+
+
+def run(*command):
+    done = subprocess.run([str(c) for c in command], capture_output=True, text=True)
+    if done.returncode:
+        raise Problem(f"{Path(command[0]).name} failed: {(done.stderr or done.stdout).strip()[:500]}")
+    return done.stdout
+
+
+def desktop_arch(name):
+    return "aarch64" if re.search(r"aarch64|arm64", name, re.I) else "x86_64"
+
+
+def fetch(url, headers=None, data=None, method=None):
+    return urllib.request.urlopen(urllib.request.Request(url, data, {"User-Agent": "aiyu-store-publish", **(headers or {})}, method=method), timeout=120)
+
+
+def github(path):
+    token = os.environ.get("GH_TOKEN")
+    headers = {"Accept": "application/vnd.github+json", **({"Authorization": f"Bearer {token}"} if token else {})}
+    try:
+        with fetch(f"https://api.github.com/{path}", headers) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as err:
+        raise Problem(f"GitHub answered {err.code} for {path}") from err
+
+
+def inspect(app_id, platform, kind, asset, signature):
+    with tempfile.TemporaryDirectory() as temp:
+        target = Path(temp, "app" + Path(asset["name"]).suffix)
+        digest = hashlib.sha256()
+        # Without a token: the clients have none either, so this also proves that everybody can download it.
+        with fetch(asset["browser_download_url"]) as response, target.open("wb") as out:
+            while chunk := response.read(1 << 20):
+                digest.update(chunk)
+                out.write(chunk)
+        item = {
+            "platform": platform,
+            "arch": desktop_arch(asset["name"]),
+            "kind": kind,
+            "url": asset["browser_download_url"],
+            "size": target.stat().st_size,
+            "sha256": digest.hexdigest(),
+        }
+        if kind == "apk":
+            facts = parse_badging(run(build_tool("aapt2"), "dump", "badging", target))
+            package = facts.pop("package")
+            if package != app_id:
+                raise Problem(f"{asset['name']} is {package}, but store.toml says {app_id}")
+            item |= facts
+            item["cert_sha256"] = parse_certificate(run(build_tool("apksigner"), "verify", "--print-certs", target))
+        if signature:
+            with fetch(signature["browser_download_url"]) as response:
+                item["signature"] = response.read().decode().strip()
+        return item
+
+
+def oidc_token(audience):
+    url, secret = os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL"), os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+    if not url or not secret:
+        raise Problem("the job needs `permissions: id-token: write`")
+    joiner = "&" if "?" in url else "?"
+    with fetch(f"{url}{joiner}audience={urllib.parse.quote(audience, safe='')}", {"Authorization": f"Bearer {secret}"}) as response:
+        return json.load(response)["value"]
+
+
+def form(manifest, icon, shots):
+    boundary = uuid.uuid4().hex
+    parts = [("manifest", None, json.dumps(manifest).encode()), ("icon", "icon.png", icon.read_bytes())]
+    parts += [("screenshot", f"{shot.parent.name}/{shot.name}", shot.read_bytes()) for shot in shots]
+    body = bytearray()
+    for name, file, data in parts:
+        file = f'; filename="{file}"' if file else ""
+        body += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"{file}\r\n\r\n'.encode() + data + b"\r\n"
+    return f"multipart/form-data; boundary={boundary}", bytes(body + f"--{boundary}--\r\n".encode())
+
+
+def send(store, path, content_type=None, body=b""):
+    headers = {"Authorization": f"Bearer {oidc_token(store)}", **({"Content-Type": content_type} if content_type else {})}
+    try:
+        with fetch(store + path, headers, body, "POST") as response:
+            return response.read().decode()
+    except urllib.error.HTTPError as err:
+        text = err.read().decode(errors="replace")
+        try:
+            text = json.loads(text)["error"]
+        except (ValueError, KeyError, TypeError):
+            text = text[:300]
+        raise Problem(f"the store refused ({err.code}): {text}") from err
+
+
+def main():
+    store = os.environ["STORE_URL"].rstrip("/")
+    if unlist := os.environ.get("UNLIST"):
+        send(store, f"/api/v1/apps/{urllib.parse.quote(unlist, safe='')}/unlist")
+        print(f"Unlisted {unlist}")
+        return
+    tag, repository = os.environ.get("TAG"), os.environ["REPOSITORY"]
+    if not tag:
+        raise Problem("the input `tag` is missing")
+    info, description, icon, shots = read_folder(os.environ.get("FOLDER") or "store")
+    release = github(f"repos/{repository}/releases/tags/{urllib.parse.quote(tag, safe='')}")
+    assets = {a["name"]: a for a in release["assets"]}
+    artifacts = []
+    for platform, kind, asset in pick_assets(info["files"], release["assets"]):
+        print(f"Inspecting {asset['name']}", flush=True)
+        artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig")))
+    manifest = {
+        **{key: info[key] for key in REQUIRED},
+        "website": info.get("website"),
+        "description": description,
+        "version": tag.removeprefix("v"),
+        "notes": release.get("body") or "",
+        "published_at": release["published_at"],
+        "artifacts": artifacts,
+        "repository": repository,
+        "repository_id": github(f"repos/{repository}")["id"],
+    }
+    print(send(store, "/api/v1/publish", *form(manifest, icon, shots)))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Problem as problem:
+        sys.exit(f"::error::{problem}")
+    except urllib.error.URLError as err:
+        sys.exit(f"::error::Network: {err}")

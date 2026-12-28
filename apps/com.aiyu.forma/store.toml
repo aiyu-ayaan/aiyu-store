@@ -1,0 +1,9 @@
+id = "com.aiyu.forma"
+name = "Forma"
+tagline = "Run Android system images in their own window"
+category = "development"
+website = "https://github.com/aiyu-ayaan/Forma"
+
+[files]
+linux = ["Forma-*.AppImage"]
+windows = ["Forma-*-setup.exe"]
