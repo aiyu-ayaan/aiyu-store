@@ -41,11 +41,52 @@ the repositories of the apps.
 
 1. Copy `.env.example` to `.env`. Set the link `MCP_URL` and the key `MCP_AUTH_KEY` (`openssl rand -hex 32`).
 2. `pnpm mcp`
-3. Connect an agent, for example Claude Code:
+3. Connect the agents. Run the commands in this folder: they read the link and the key from `.env`.
+
+**Claude Code**
 
 ```sh
 (. ./.env && claude mcp add --scope user --transport http aiyu-store "$MCP_URL" --header "Authorization: Bearer $MCP_AUTH_KEY")
 ```
+
+**Antigravity**
+
+```sh
+(. ./.env && agy mcp add --type http -H "Authorization: Bearer $MCP_AUTH_KEY" aiyu-store "$MCP_URL")
+```
+
+Or by hand in `~/.gemini/config/mcp_config.json`. The address is called `serverUrl` there:
+
+```json
+{
+  "mcpServers": {
+    "aiyu-store": {
+      "serverUrl": "http://127.0.0.1:8092/mcp",
+      "headers": { "Authorization": "Bearer <MCP_AUTH_KEY>" }
+    }
+  }
+}
+```
+
+**Codex** reads the key from the environment, so `MCP_AUTH_KEY` must be set in the shell that starts it:
+
+```sh
+(. ./.env && codex mcp add aiyu-store --url "$MCP_URL" --bearer-token-env-var MCP_AUTH_KEY)
+```
+
+**VS Code**
+
+```sh
+(. ./.env && code --add-mcp "{\"name\":\"aiyu-store\",\"type\":\"http\",\"url\":\"$MCP_URL\",\"headers\":{\"Authorization\":\"Bearer $MCP_AUTH_KEY\"}}")
+```
+
+**Any other agent** that can use MCP over streamable HTTP needs three things. The names of the fields differ:
+
+| Setting | Value |
+| --- | --- |
+| Type | `http`, also called streamable HTTP |
+| Address | `MCP_URL`, such as `http://127.0.0.1:8092/mcp` |
+| Header | `Authorization: Bearer <MCP_AUTH_KEY>` |
 
 Whoever has the key can publish and hide apps of the account in `STORE_REPOSITORY`, and push to their `store/` folders. Keep it out of repositories, and use an
 `https://` link as soon as agents connect from another computer. To change the key, edit `.env` and start the server again.
@@ -73,7 +114,8 @@ of step 1. It needs these settings in the repository on GitHub:
 | `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Secret | Only when the server is reached over Tailscale |
 | `APPS_TOKEN` | Secret | Only to publish private repositories by hand: may read their contents |
 
-The first image on GitHub is private. Make the package public, or run `docker login ghcr.io` on the server once.
+The first image of a new repository on GitHub is private. Make the package public, or run `docker login ghcr.io` on the
+server once.
 
 Back to an earlier version: `STORE_TAG=sha-<commit>` in `.env`, then `docker compose up -d --wait`.
 
