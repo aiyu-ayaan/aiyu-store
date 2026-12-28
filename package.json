@@ -1,0 +1,14 @@
+{
+  "name": "aiyu-store",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "server": "cargo run --manifest-path server/Cargo.toml",
+    "server:test": "cargo test --manifest-path server/Cargo.toml",
+    "action:test": "python3 -m unittest discover -s publish -p \"test_*.py\"",
+    "test": "pnpm server:test && pnpm action:test"
+  },
+  "packageManager": "pnpm@12.4.2"
+}

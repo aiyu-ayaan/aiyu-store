@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.astro/
+target/
+__pycache__/
+
+# Server data
+/data/
+.env
+
+# Android
+.gradle/
+.kotlin/
+/android/**/build/
+local.properties
+keystore.properties
+*.jks
+
+# Tools
+.codegraph/
+.ruff_cache/
