@@ -167,7 +167,7 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
                 }
             }
         } }
-        if (here == Place.Main) OwnOffer(store) { stack.add(Place.Update) }
+        OwnOffer(store, here == Place.Main) { stack.add(Place.Update) }
     }
 }
 

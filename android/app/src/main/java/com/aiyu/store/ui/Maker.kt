@@ -39,7 +39,7 @@ fun Maker() {
         Image(painterResource(R.drawable.ayaan), null, Modifier.size(136.dp).clip(MaterialShapes.Cookie9Sided.toShape()))
         Text(stringResource(R.string.maker_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.maker_text), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             links.forEach { (name, address) -> FilledTonalButton({ open.openUri(address) }, shapes = ButtonDefaults.shapes()) { Text(name) } }
         }
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.aiyu.store.BuildConfig
 import com.aiyu.store.R
 import com.aiyu.store.data.Channel
 import com.aiyu.store.data.Load
@@ -83,9 +84,9 @@ private fun rememberNotes(store: Store, version: String): String? {
     return page?.releases?.find { it.version == version }?.notesHtml ?: if (asked) "" else null
 }
 
-/** Offers a new version of the store once at the start, as Domus does. "Later" counts for that version. */
+/** Offers a new version of the store once at the start, as Domus does, over the lists only. "Later" counts for that version. */
 @Composable
-fun OwnOffer(store: Store, onUpdate: () -> Unit) {
+fun OwnOffer(store: Store, here: Boolean, onUpdate: () -> Unit) {
     val load by store.load.collectAsStateWithLifecycle()
     val own = rememberOwn(store)
     val install = LocalInstall.current
@@ -97,7 +98,7 @@ fun OwnOffer(store: Store, onUpdate: () -> Unit) {
         open = own?.build != null && own.build.version != store.skipped
     }
     val build = own?.build
-    if (!open || build == null) return
+    if (!open || !here || build == null) return
     AlertDialog(
         onDismissRequest = { open = false },
         icon = { Icon(Icons.Rounded.SystemUpdate, null) },
@@ -202,7 +203,7 @@ private fun OwnCard(store: Store, own: View?) {
                             build != null -> stringResource(R.string.own_ready, build.version)
                             checking || load == Load.Loading -> stringResource(R.string.own_checking)
                             load != Load.Ready -> stringResource(R.string.own_failed)
-                            own == null -> stringResource(R.string.own_development)
+                            own == null && BuildConfig.DEBUG -> stringResource(R.string.own_development)
                             else -> stringResource(R.string.own_fresh)
                         },
                         style = MaterialTheme.typography.titleLarge,
