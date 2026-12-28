@@ -15,7 +15,7 @@ store/
   changelog.md                 optional   what is new, by version
   screenshots/
     android/01.png, 02.png     phone pictures
-    desktop/01.png, 02.png     Linux and Windows pictures
+    desktop/01.png, 02.png     Linux, Windows and Chrome pictures
 ```
 
 ## store.toml
@@ -32,11 +32,12 @@ video = "https://github.com/aiyu-ayaan/tasker/blob/master/res/launch.mp4"
 android = ["Tasker-*.apk"]
 linux = ["Tasker-*.AppImage"]
 windows = ["Tasker-*-Setup.exe"]
+chrome = ["tasker-extension-*.zip"]
 ```
 
 | Key | Rule |
 | --- | --- |
-| `id` | Required. Never changes. With an Android app it is exactly the `applicationId` of the released APK; otherwise the desktop identifier or `com.aiyu.<name>` |
+| `id` | Required. Never changes. With an Android app it is exactly the `applicationId` of the released APK; otherwise the desktop identifier, or for an extension `com.aiyu.<name>` |
 | `name` | Required. At most 60 characters. The same name as in the menu of the computer: the store finds AppImages installed elsewhere by it |
 | `tagline` | Required. At most 120 characters, better below 50. Says what the app does, without a full stop |
 | `category` | Required. One, in small letters with dashes. In use: `development`, `education`, `media`, `photography`, `productivity`, `smart-home`, `tools`. Use one of these before you make a new one |
@@ -46,13 +47,18 @@ windows = ["Tasker-*-Setup.exe"]
 | `[files]` | File names of the release by platform, `*` stands for anything. Any other key is refused |
 
 **File patterns.** Name exactly the files a person should install. `Rewire-*.apk` would also take `Rewire-Lite-1.0.apk`;
-`Rewire-[0-9]*.apk` does not. `.aab`, `.tar.gz`, `.zip` and `.sha256` cannot be installed from the store.
+`Rewire-[0-9]*.apk` does not. `.aab`, `.tar.gz` and `.sha256` cannot be installed from the
+store, and a `.zip` only counts as a Chrome extension.
 
 | Platform | Accepted | Notes |
 | --- | --- | --- |
 | `android` | `.apk` | Signed with the release key, always the same one. The version code grows with each release. Several APKs for different processors are fine |
 | `linux` | `.AppImage`, `.deb` | The store installs AppImages. A `.deb` alone can only be shown for now |
 | `windows` | `.exe` | An installer |
+| `chrome` | `.zip` | An extension with Manifest V3. `manifest.json` lies at the top of the zip, and its `version` is the one of the tag; for `v1.2.0-beta.1` it is `1.2.0` or `1.2.0.1` |
+
+Chrome installs extensions by itself only from the Chrome Web Store. Aiyu Store offers the download and explains how to
+load it, but it cannot install, update or detect an extension.
 
 ARM files for desktops need `arm64` or `aarch64` in their name.
 

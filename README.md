@@ -33,7 +33,7 @@ next release does the same, and the store offers the update. The rules are in th
 One container: server, website, SQLite database and app files. Everything it keeps is in the volume `data`.
 
 1. On the server, in an empty folder: copy `docker-compose.yml` there, and `.env.example` as `.env`. Fill in the `.env`.
-2. `docker compose up -d --wait`
+2. `docker compose up -d --wait` (Docker Engine 25 or newer)
 3. Put HTTPS in front of `127.0.0.1:8090`, with a reverse proxy or a Cloudflare Tunnel. App files are uploaded in pieces
    of 64 MB, so a limit of 100 MB for a request is fine.
 
