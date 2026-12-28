@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aiyu Store</string>
+
+    <string name="welcome_title">One dock for every Aiyu app</string>
+    <string name="welcome_lead">Install an app once, and the store tells you when there is a new version.</string>
+    <string name="welcome_open">Open the store</string>
+
+    <string name="tab_apps">Apps</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_library">Library</string>
+    <string name="search_hint">Search apps</string>
+    <string name="search_clear">Clear the search</string>
+    <string name="search_none">No app matches “%1$s”.</string>
+    <string name="new_and_updated">Just updated</string>
+    <string name="all_apps">All apps</string>
+    <string name="category_all">All</string>
+
+    <string name="install">Install</string>
+    <string name="update">Update</string>
+    <string name="update_all">Update all</string>
+    <string name="open">Open</string>
+    <string name="cancel">Cancel</string>
+    <string name="resume">Continue</string>
+    <string name="uninstall">Uninstall</string>
+    <string name="retry">Try again</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="unavailable">Not for this device</string>
+
+    <string name="phase_waiting">Waiting for its turn</string>
+    <string name="phase_download">%1$d %% of %2$s</string>
+    <string name="phase_check">Checking the file</string>
+    <string name="phase_install">Installing</string>
+    <string name="phase_confirm">Android asks you to confirm</string>
+
+    <string name="fact_version">Version</string>
+    <string name="fact_size">Download</string>
+    <string name="fact_updated">Updated</string>
+    <string name="installed_version">Version %1$s installed</string>
+    <string name="version_step">%1$s to %2$s</string>
+    <string name="about">About this app</string>
+    <string name="whats_new">What’s new in %1$s</string>
+    <string name="more">Show more</string>
+    <string name="less">Show less</string>
+    <string name="screenshot">Screenshot %1$d of %2$d</string>
+    <string name="channel">Release channel</string>
+    <string name="channel_text">Beta and Alpha get new versions earlier. They can have more faults.</string>
+    <string name="channel_stable">Stable</string>
+    <string name="channel_beta">Beta</string>
+    <string name="channel_alpha">Alpha</string>
+    <string name="source">Source code</string>
+
+    <string name="library_empty">Nothing from the store is installed yet.</string>
+    <string name="library_browse">Browse apps</string>
+    <string name="library_fresh">Everything is up to date</string>
+    <string name="installed">Installed</string>
+    <plurals name="updates_ready">
+        <item quantity="one">%1$d update is ready</item>
+        <item quantity="other">%1$d updates are ready</item>
+    </plurals>
+
+    <string name="offline">You are offline. This is what the store showed last.</string>
+    <string name="load_failed">The store did not answer. Check the connection.</string>
+    <string name="page_failed">The description did not load.</string>
+
+    <string name="allow_title">Let Aiyu Store install apps</string>
+    <string name="allow_text">Android asks for this once. Allow it on the next screen, then come back.</string>
+    <string name="allow_open">Open settings</string>
+
+    <string name="problem_address">This file does not come from the developer’s releases. It was not downloaded.</string>
+    <string name="problem_checksum">The file is not the one that was published. It was deleted. Try again.</string>
+    <string name="problem_not_the_app">The file is not the published app. It was deleted.</string>
+    <string name="problem_other_key">The installed copy is signed with another key. Uninstall it first, then install the app from here. Its data on this device is lost.</string>
+    <string name="problem_download">The download stopped. Check the connection and try again.</string>
+    <string name="problem_storage">There is not enough free storage.</string>
+    <string name="problem_incompatible">This version does not run on this device.</string>
+    <string name="problem_blocked">Android blocked the installation.</string>
+    <string name="problem_install">Android could not install the app.</string>
+
+    <string name="downloading">Downloading</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="channel_updates">Updates</string>
+    <string name="notice_confirm">Confirm %1$s</string>
+    <string name="notice_confirm_text">Tap to finish the installation.</string>
+</resources>
