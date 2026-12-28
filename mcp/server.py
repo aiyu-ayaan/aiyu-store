@@ -23,7 +23,7 @@ WORKFLOW = "publish-app.yml"
 APP = {
     "repository": {"type": "string", "pattern": r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", "description": "Repository of the app on GitHub, such as aiyu-ayaan/tasker"},
     "tag": {"type": "string", "pattern": r"^v?\d+\.\d+\.\d+[A-Za-z0-9.+-]*$", "description": "Tag of a published release, such as v1.2.0"},
-    "id": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "App id, such as com.aiyu.tasker. Only needed when the repository has no store folder: apps/<id> of the store's repository is used then"},
+    "id": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "App id, such as com.aiyu.tasker. To check, publish or update it is only needed when the repository has no store folder: apps/<id> of the store's repository is used then"},
 }
 INSTRUCTIONS = (
     "Publishes apps in Aiyu Store. Call publishing_guidelines before you prepare or publish an app: it says what the "
@@ -94,6 +94,12 @@ def publish_app(config, repository, tag, id=None):
     return f"{checked}\nThe publish workflow was started. It is not in the store yet: publish_status says when the run \"publish {repository} {tag}\" is done."
 
 
+def unlist_app(config, id):
+    # The workflow wants a repository in every run, but does not use it here.
+    run("gh", "workflow", "run", WORKFLOW, "-R", config["STORE_REPOSITORY"], "-f", "action=unlist", "-f", f"repository={config['STORE_REPOSITORY']}", "-f", f"id={id}")
+    return f"The workflow was started. {id} is hidden when publish_status shows its run as done. publish_app lists it again."
+
+
 def publish_status(config, run_id=None):
     where = ("-R", config["STORE_REPOSITORY"])
     fields = "databaseId,displayTitle,status,conclusion,createdAt,url"
@@ -117,6 +123,7 @@ TOOLS = {t["about"]["name"]: t for t in (
     tool(check_app, "Checks the pushed store folder of an app and whether its file patterns fit a release. Publishes nothing.", APP, ("repository", "tag")),
     tool(publish_app, "Adds an app to the public store, or updates it: checks it, then starts the publish workflow with gh. Everybody can see the result, so only use it when the user asked to publish.",
          APP, ("repository", "tag"), read_only=False),
+    tool(unlist_app, "Hides an app from the store. Nothing is deleted, and publish_app lists it again.", {"id": APP["id"]}, ("id",), read_only=False),
     tool(publish_status, "The last ten publish runs, or one run with its error log when it failed.",
          {"run_id": {"type": "string", "pattern": r"^\d{1,20}$", "description": "databaseId of a run. Without it the last ten are listed"}}),
 )}

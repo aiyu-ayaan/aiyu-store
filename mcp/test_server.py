@@ -97,6 +97,11 @@ class Tools(unittest.TestCase):
             self.assertEqual(use("publish_app", **app), (True, "no icon"))
             run.assert_not_called()
 
+    def test_hides_an_app(self):
+        with mock.patch.object(server, "run") as run:
+            self.assertFalse(use("unlist_app", id="com.aiyu.tasker")[0])
+            self.assertEqual(run.call_args.args[6:], ("-f", "action=unlist", "-f", "repository=aiyu-ayaan/aiyu-store", "-f", "id=com.aiyu.tasker"))
+
     def test_runs_nothing_for_wrong_arguments(self):
         cases = [{"repository": "someone/tasker", "tag": "v1.2.0"}, {"repository": "--help", "tag": "v1.2.0"}, {"repository": "aiyu-ayaan/x", "tag": "nightly"},
                  {"repository": "aiyu-ayaan/x", "tag": "v1.2.0", "id": "../x"}, {"repository": "aiyu-ayaan/x", "tag": "v1.2.0\n"}, {"repository": "aiyu-ayaan/x"}]

@@ -152,6 +152,7 @@ The MCP server of the store has these tools:
 | `publishing_guidelines` | This text, with the address of the store and its repository |
 | `check_app` | Checks the pushed `store/` folder against a release. Publishes nothing |
 | `publish_app` | Checks, then starts the workflow `publish-app.yml` of the store's repository with `gh` |
+| `unlist_app` | Hides an app. `publish_app` lists it again |
 | `publish_status` | The last runs, or one run with its error log |
 
 1. Prepare `store/` in the repository of the app, by the rules above. Never make up facts, pictures or features.
