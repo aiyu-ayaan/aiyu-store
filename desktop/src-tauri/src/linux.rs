@@ -195,7 +195,9 @@ impl Apps {
     pub fn add_store(&self) {
         let file = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
         let Some(file) = file.filter(|f| !f.starts_with("/usr") && !f.starts_with("/opt")) else { return };
-        let icon = self.root().join("icon.png");
+        // The desktop keeps a picture as long as its path stays the same, so a new icon needs a new name.
+        let picture = include_bytes!("../icons/icon.png");
+        let icon = self.root().join(format!("icon-{}.png", hex::encode(&Sha256::digest(picture)[..4])));
         let own = "[Desktop Entry]\nType=Application\nName=Aiyu Store\nComment=Install and update the apps made by Aiyu\nExec=aiyu-store\nIcon=aiyu-store\nTerminal=false\nCategories=System;PackageManager;\nStartupWMClass=aiyu-store\n";
         let text = rewrite(own, &file, &icon).0;
         // GNOME finds the icon of a window through the entry with the window's name.
@@ -204,7 +206,11 @@ impl Apps {
             return;
         }
         let _ = fs::create_dir_all(self.root()).and_then(|_| fs::create_dir_all(self.data.join("applications")));
-        let _ = fs::write(icon, include_bytes!("../icons/icon.png")).and_then(|_| fs::write(entry, text));
+        let old = fs::read_dir(self.root()).into_iter().flatten().flatten().map(|f| f.path());
+        for path in old.filter(|p| p.extension().is_some_and(|e| e == "png") && *p != icon) {
+            let _ = fs::remove_file(path);
+        }
+        let _ = fs::write(icon, picture).and_then(|_| fs::write(entry, text));
         self.refresh_menu();
     }
 
@@ -353,6 +359,20 @@ mod tests {
         apps.install("com.aiyu.tasker", "Tasker", "1.1.0", &part, None).unwrap();
         assert_eq!(fs::read(&file).unwrap(), old);
         assert!(apps.installed().is_empty() && !apps.folder("com.aiyu.tasker").exists());
+        let _ = fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn a_new_icon_gets_a_new_name() {
+        let data = std::env::temp_dir().join(format!("aiyu-store-icon-{}", std::process::id()));
+        let apps = Apps::at(data.clone());
+        fs::create_dir_all(apps.root()).unwrap();
+        fs::write(apps.root().join("icon.png"), "old").unwrap();
+        apps.add_store();
+        let pictures: Vec<_> = fs::read_dir(apps.root()).unwrap().flatten().map(|f| f.path()).collect();
+        assert!(pictures.len() == 1 && pictures[0] != apps.root().join("icon.png"), "{pictures:?}");
+        let entry = fs::read_to_string(data.join(format!("applications/{FOLDER}.desktop"))).unwrap();
+        assert!(entry.contains(&format!("Icon={}\n", pictures[0].display())));
         let _ = fs::remove_dir_all(data);
     }
 
