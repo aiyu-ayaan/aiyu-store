@@ -53,7 +53,8 @@ export async function swap(update: () => void) {
 /** The transition name of an app's icon, if it is the one that travels. */
 export function iconName(id: string, place: string) {
   if (route.hero === id && (place === 'page' || place === route.place)) return 'app-icon';
-  return route.everyIcon ? `icon-${id.replace(/[^a-z0-9]/gi, '-')}` : undefined;
+  // A recent app is in the list as well, and only one of the two can have the name.
+  return route.everyIcon && place !== 'recent' ? `icon-${id.replace(/[^a-z0-9]/gi, '-')}` : undefined;
 }
 
 const shown = (path: string) => decodeURIComponent(path.match(/^\/apps\/([^/]+)$/)?.[1] ?? '') || null;
