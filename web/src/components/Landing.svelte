@@ -8,7 +8,7 @@
 </script>
 
 <section class={['landing wrap', { full: store.welcome }]}>
-  <h1 tabindex="-1">One dock for every Aiyu app</h1>
+  <h1 tabindex="-1">Aiyu’s build</h1>
   <p class="lead">Install an app once, and the store tells you when there is a new version.</p>
   {#if apps.length}<Dock {apps} />{/if}
   {#if store.welcome}

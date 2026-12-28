@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Aiyu Store</string>
 
-    <string name="welcome_title">One dock for every Aiyu app</string>
+    <string name="welcome_title">Aiyu’s build</string>
     <string name="welcome_lead">Install an app once, and the store tells you when there is a new version.</string>
     <string name="welcome_open">Open the store</string>
 
