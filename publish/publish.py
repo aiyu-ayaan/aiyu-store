@@ -39,12 +39,13 @@ def read_folder(folder):
     missing = [key for key in REQUIRED if not isinstance(info.get(key), str) or not info[key].strip()]
     if missing:
         raise Problem(f"store.toml needs {', '.join(missing)}")
-    unknown = set(info) - {*REQUIRED, "website", "files"}
+    unknown = set(info) - {*REQUIRED, "website", "web", "files"}
     if unknown:
         raise Problem(f"store.toml has unknown keys: {', '.join(sorted(unknown))}")
-    files = info.get("files")
-    if not isinstance(files, dict) or not files or set(files) - set(PLATFORMS):
-        raise Problem("store.toml needs [files] with android, linux or windows")
+    # A web app has an address in place of files.
+    files = info.setdefault("files", {})
+    if not isinstance(files, dict) or not (files or info.get("web")) or set(files) - set(PLATFORMS):
+        raise Problem("store.toml needs [files] with android, linux or windows, or `web` with an address")
     for platform, patterns in files.items():
         if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) for p in patterns):
             raise Problem(f"[files] {platform} must be a list of file name patterns")
@@ -212,12 +213,13 @@ def main():
     release = github(f"repos/{repository}/releases/tags/{urllib.parse.quote(tag, safe='')}")
     assets = {a["name"]: a for a in release["assets"]}
     artifacts = []
-    for platform, kind, asset in pick_assets(info["files"], release["assets"]):
+    for platform, kind, asset in pick_assets(info["files"], release["assets"]) if info["files"] else []:
         print(f"Inspecting {asset['name']}", flush=True)
         artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig")))
     manifest = {
         **{key: info[key] for key in REQUIRED},
         "website": info.get("website"),
+        "web": info.get("web"),
         "description": description,
         "version": tag.removeprefix("v"),
         "notes": release.get("body") or "",

@@ -35,6 +35,7 @@ struct AppRow {
     description: String,
     category: String,
     website: Option<String>,
+    web: Option<String>,
     updated_at: String,
 }
 
@@ -136,6 +137,7 @@ async fn build(state: &AppState) -> anyhow::Result<Bytes> {
                 "category": app.category,
                 "icon": icon.map(|m| media_url(&m.sha256)),
                 "color": icon.and_then(|m| m.color.as_deref()),
+                "web": app.web,
                 "updated_at": app.updated_at,
                 "builds": builds(of_app.get(app.id.as_str()).map(Vec::as_slice).unwrap_or_default(), &files),
             })
@@ -192,6 +194,7 @@ pub async fn app(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> 
         "tagline": app.tagline,
         "category": app.category,
         "website": app.website,
+        "web": app.web,
         "repository": app.repository,
         "description": app.description,
         "description_html": html(&app.description),

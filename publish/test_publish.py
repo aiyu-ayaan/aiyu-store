@@ -44,11 +44,16 @@ class Folder(unittest.TestCase):
         self.assertEqual((info["name"], description), ("Tasker", "text"))
         self.assertEqual([f"{s.parent.name}/{s.name}" for s in shots], ["android/01.png", "desktop/01.png", "desktop/02.png"])
 
+    def test_a_web_app_needs_no_files(self):
+        info, *_ = publish.read_folder(self.folder(TOML.split("[files]")[0] + 'web = "https://tasker.test/"'))
+        self.assertEqual((info["web"], info["files"]), ("https://tasker.test/", {}))
+
     def test_says_what_is_missing(self):
         cases = [
             (self.folder(names=("description.md",)), "icon.png is missing"),
             (self.folder(TOML.replace('tagline = "Project manager"', "")), "needs tagline"),
             (self.folder(TOML.replace("android", "ios")), r"\[files\]"),
+            (self.folder(TOML.split("[files]")[0]), r"\[files\]"),
             (self.folder(TOML.replace("category", "categroy")), "needs category"),
             (self.folder("id = "), "store.toml"),
             (Path("/nowhere"), "store.toml is missing"),

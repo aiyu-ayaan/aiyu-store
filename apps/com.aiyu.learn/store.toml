@@ -1,0 +1,6 @@
+id = "com.aiyu.learn"
+name = "Learn"
+tagline = "Programming courses that show your code in memory"
+category = "education"
+website = "https://github.com/aiyu-ayaan/learn"
+web = "https://learn.aiyu.co.in/"

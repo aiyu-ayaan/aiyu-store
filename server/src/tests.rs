@@ -189,6 +189,18 @@ async fn a_publish_shows_in_the_catalog() {
 }
 
 #[tokio::test]
+async fn a_web_app_needs_no_files() {
+    let store = Store::new().await;
+    let mut m = manifest("1.0.0");
+    m["artifacts"] = json!([]);
+    m["web"] = json!("https://tasker.test/");
+    let (status, body) = store.publish(&tasker(), &m).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let app = &store.get("/api/v1/catalog").await.1["apps"][0];
+    assert_eq!((&app["web"], &app["builds"]), (&json!("https://tasker.test/"), &json!([])));
+}
+
+#[tokio::test]
 async fn wrong_tokens_are_refused() {
     let store = Store::new().await;
     let with = |field: &str, value: Value| {
@@ -232,13 +244,14 @@ async fn an_app_id_belongs_to_its_first_repository() {
 #[tokio::test]
 async fn broken_manifests_are_refused_and_change_nothing() {
     let store = Store::new().await;
-    let cases: [(&str, fn(&mut Value)); 6] = [
+    let cases: [(&str, fn(&mut Value)); 7] = [
         ("foreign download", |m| m["artifacts"][0]["url"] = json!("https://example.com/Tasker.apk")),
         ("other repository's release", |m| m["artifacts"][0]["url"] = json!("https://github.com/aiyu/tasker2/releases/download/v1/x.apk")),
         ("apk without certificate", |m| m["artifacts"][0]["cert_sha256"] = Value::Null),
         ("apk for linux", |m| m["artifacts"][0]["platform"] = json!("linux")),
         ("version", |m| m["version"] = json!("v1")),
         ("nothing to install", |m| m["artifacts"] = json!([])),
+        ("web app without https", |m| m["web"] = json!("javascript:alert(1)")),
     ];
     for (name, change) in cases {
         let mut m = manifest("1.0.0");

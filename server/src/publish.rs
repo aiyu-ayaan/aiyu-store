@@ -21,6 +21,9 @@ struct Manifest {
     category: String,
     #[serde(default)]
     website: Option<String>,
+    /// Where the app runs in a browser. Such an app needs no files.
+    #[serde(default)]
+    web: Option<String>,
     description: String,
     version: String,
     #[serde(default)]
@@ -75,11 +78,13 @@ impl Manifest {
                 return Err(format!("{field}: between 1 and {max} characters"));
             }
         }
-        if self.website.as_deref().is_some_and(|w| !w.starts_with("https://")) {
-            return Err("website: must start with https://".into());
+        for (field, link) in [("website", &self.website), ("web", &self.web)] {
+            if link.as_deref().is_some_and(|l| !l.starts_with("https://")) {
+                return Err(format!("{field}: must start with https://"));
+            }
         }
         let version = Version::parse(&self.version).map_err(|e| format!("version {}: {e}", self.version))?;
-        if self.artifacts.is_empty() {
+        if self.artifacts.is_empty() && self.web.is_none() {
             return Err("no installable file in this release".into());
         }
         let home = format!("https://github.com/{}/releases/download/", self.repository);
@@ -173,10 +178,10 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
         // The owner is checked again here: two first publishes may have raced. An unlisted app stays hidden when its
         // next release publishes itself; only the store's own repository lists it again.
         let changed = sqlx::query(
-            "INSERT INTO apps (id, repository_id, repository, name, tagline, description, category, website, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+            "INSERT INTO apps (id, repository_id, repository, name, tagline, description, category, website, created_at, updated_at, web)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?11)
              ON CONFLICT (id) DO UPDATE SET repository = ?3, name = ?4, tagline = ?5, description = ?6, category = ?7, website = ?8,
-                listed = MAX(listed, ?10), updated_at = ?9
+                listed = MAX(listed, ?10), updated_at = ?9, web = ?11
              WHERE repository_id = ?2",
         )
         .bind(&manifest.id)
@@ -189,6 +194,7 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
         .bind(&manifest.website)
         .bind(&now)
         .bind(publisher.is_store)
+        .bind(&manifest.web)
         .execute(&mut *tx)
         .await?;
         if changed.rows_affected() == 0 {
