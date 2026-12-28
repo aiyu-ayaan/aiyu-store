@@ -54,4 +54,5 @@ jobs:
           tag: ${{ inputs.tag }}
           folder: ${{ steps.folder.outputs.path }}
           token: ${{ secrets.APPS_TOKEN || github.token }}
+          store-url: ${{ vars.STORE_URL || 'https://store.aiyu.co.in' }}
           unlist: ${{ inputs.action == 'unlist' && inputs.id || '' }}

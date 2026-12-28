@@ -60,10 +60,12 @@ One container: server, website, SQLite database and app files. Everything it kee
    of 64 MB, so a limit of 100 MB for a request is fine.
 
 `.github/workflows/server.yml` does the rest: each push to master is tested, built for amd64 and arm64, and put on the
-server. It needs these settings in the repository on GitHub:
+server. A tag such as `v1.2.0`, equal to the version in `package.json`, makes a GitHub Release with the two files
+of step 1. It needs these settings in the repository on GitHub:
 
 | Setting | Kind | Value |
 | --- | --- | --- |
+| `STORE_URL` | Variable | Address of the store, `https://store.aiyu.co.in` when empty. Must be the `STORE_URL` in the `.env` of the server |
 | `DEPLOY_HOST`, `DEPLOY_USER` | Variable | Where to connect. Without the host nothing is deployed |
 | `DEPLOY_DIR` | Variable | Folder with the `.env`, `aiyu-store` when empty |
 | `DEPLOY_SSH_KEY` | Secret | Private key of a user who may run Docker there |
@@ -74,5 +76,8 @@ server. It needs these settings in the repository on GitHub:
 The first image on GitHub is private. Make the package public, or run `docker login ghcr.io` on the server once.
 
 Back to an earlier version: `STORE_TAG=sha-<commit>` in `.env`, then `docker compose up -d --wait`.
+
+The address is built into the apps, so they need a new build after it changes: `STORE_URL` for Android,
+`PUBLIC_STORE_URL` for the desktop. The website needs none, because the server hands it out itself.
 
 To try the image here: `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build --wait`

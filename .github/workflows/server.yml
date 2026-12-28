@@ -1,4 +1,5 @@
-# Tests, then the Docker image, then the owner's server. A pull request only runs the tests.
+# Tests, then the Docker image with server and website, then the owner's server. A pull request only runs the tests.
+# A tag such as v1.2.0 makes a GitHub Release with the files to host it. It is not deployed: master is.
 #
 # Settings of the repository, for the last step. Without DEPLOY_HOST it is skipped.
 #   Variables: DEPLOY_HOST, DEPLOY_USER, DEPLOY_DIR (holds the .env, see .env.example)
@@ -9,6 +10,7 @@ name: Server
 on:
   push:
     branches: [master]
+    tags: ["v*"]
     paths: [server/**, web/**, publish/**, mcp/**, skills/**, Dockerfile, docker-compose.yml, package.json, pnpm-lock.yaml, .github/workflows/server.yml]
   pull_request:
     paths: [server/**, web/**, publish/**, mcp/**, skills/**, Dockerfile, docker-compose.yml, package.json, pnpm-lock.yaml, .github/workflows/server.yml]
@@ -39,7 +41,7 @@ jobs:
 
   image:
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref_type == 'tag')
     strategy:
       matrix:
         include:
@@ -78,11 +80,41 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - run: docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:sha-$GITHUB_SHA-amd64" "$IMAGE:sha-$GITHUB_SHA-arm64"
+      # An old tag must not become the newest image.
+      - run: docker buildx imagetools create -t "$IMAGE:$NAME" -t "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:sha-$GITHUB_SHA-amd64" "$IMAGE:sha-$GITHUB_SHA-arm64"
+        env:
+          NAME: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+
+  release:
+    needs: tag
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Release with the files to host it
+        run: |
+          [ "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME" ] || { echo "::error::package.json has another version than $GITHUB_REF_NAME"; exit 1; }
+          # GitHub renames files that begin with a dot. The release starts with its own image, not with the newest.
+          { cat .env.example; printf '\n# The version to run\nSTORE_TAG=%s\n' "$GITHUB_REF_NAME"; } > env.example
+          cat > notes.md <<EOF
+          Server and website of Aiyu Store in one image: \`$IMAGE:$GITHUB_REF_NAME\` (amd64 and arm64).
+
+          To host it, put \`docker-compose.yml\` and \`env.example\` (as \`.env\`) into an empty folder, fill in the \`.env\`, then:
+
+              docker compose up -d --wait
+
+          The image is private: run \`docker login ghcr.io\` once, with a token that may read packages.
+          EOF
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" docker-compose.yml env.example --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md $pre
 
   deploy:
     needs: tag
-    if: vars.DEPLOY_HOST != ''
+    if: vars.DEPLOY_HOST != '' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production
     # Two runs on the server at once would fight over the container.
