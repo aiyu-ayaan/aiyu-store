@@ -6,7 +6,7 @@ import org.junit.Test
 
 class PickTest {
     private fun file(arch: String = "universal", code: Long = 6, sdk: Int = 26) =
-        Artifact(ANDROID, arch, "${DOWNLOADS}tasker/releases/download/v1/Tasker.apk", 100, "a".repeat(64), code, sdk, "b".repeat(64))
+        Artifact(ANDROID, arch, "https://github.com/aiyu-ayaan/tasker/releases/download/v1/Tasker.apk", 100, "a".repeat(64), code, sdk, "b".repeat(64))
 
     private fun build(version: String, channel: Channel, platform: String = ANDROID) = Build(platform, channel, version, "", listOf(file()))
 
