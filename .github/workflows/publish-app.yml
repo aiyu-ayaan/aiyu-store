@@ -1,5 +1,6 @@
 # Adds an app to the store by hand, or hides one. For repositories whose release workflow does not publish by itself.
 name: Publish an app
+run-name: ${{ inputs.action }} ${{ inputs.repository }} ${{ inputs.tag || inputs.id }}
 
 on:
   workflow_dispatch:

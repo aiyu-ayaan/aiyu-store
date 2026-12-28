@@ -9,7 +9,9 @@ import hmac
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -17,9 +19,15 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 MAX_BODY = 1 << 20
+WORKFLOW = "publish-app.yml"
+APP = {
+    "repository": {"type": "string", "pattern": r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", "description": "Repository of the app on GitHub, such as aiyu-ayaan/tasker"},
+    "tag": {"type": "string", "pattern": r"^v?\d+\.\d+\.\d+[A-Za-z0-9.+-]*$", "description": "Tag of a published release, such as v1.2.0"},
+    "id": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "App id, such as com.aiyu.tasker. Only needed when the repository has no store folder: apps/<id> of the store's repository is used then"},
+}
 INSTRUCTIONS = (
     "Publishes apps in Aiyu Store. Call publishing_guidelines before you prepare or publish an app: it says what the "
-    "store folder holds, how a release gets into the store, and where."
+    "store folder holds, how a release gets into the store, and where. Then check_app, publish_app and publish_status."
 )
 
 
@@ -45,6 +53,56 @@ def publishing_guidelines(config):
     return f"Store: {config['STORE_URL']}\nRepository with the publish workflow: {config['STORE_REPOSITORY']}\n\n{rules}"
 
 
+def run(*command, **more):
+    """The output of a command, or its error for the agent."""
+    # Nobody sits there to answer a question of git or gh.
+    env = os.environ | {"GH_PROMPT_DISABLED": "1", "GIT_TERMINAL_PROMPT": "0"} | more
+    try:
+        done = subprocess.run([str(c) for c in command], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=120)
+    except FileNotFoundError as err:
+        raise Problem(f"{command[0]} is not installed where the MCP server runs") from err
+    except subprocess.TimeoutExpired as err:
+        raise Problem(f"{command[0]} took longer than two minutes") from err
+    if done.returncode:
+        raise Problem(f"{Path(command[0]).name} failed: {(done.stdout + done.stderr).strip()[-2000:]}")
+    return done.stdout.strip()
+
+
+def check_app(config, repository, tag, id=None):
+    owner = config["STORE_REPOSITORY"].split("/")[0]
+    if repository.split("/")[0].lower() != owner.lower():
+        raise Problem(f"only repositories of {owner} can publish")
+    with tempfile.TemporaryDirectory() as temp:
+        # Only the store folder, as it is on the default branch: the workflow takes that one too.
+        run("git", "clone", "--quiet", "--depth=1", "--filter=blob:none", "--sparse", "-c", "credential.https://github.com.helper=!gh auth git-credential",
+            f"https://github.com/{repository}.git", temp)
+        run("git", "-C", temp, "sparse-checkout", "set", "store")
+        folder = Path(temp, "store")
+        if not (folder / "store.toml").is_file():
+            folder = ROOT / "apps" / (id or "")
+            if not id or not (folder / "store.toml").is_file():
+                raise Problem(f"{repository} has no store/store.toml on its default branch, and there is no apps/{id or '<id>'} in the store's repository")
+        return run(sys.executable, ROOT / "publish/publish.py", "--check", folder, f"{repository}@{tag}", GH_TOKEN=run("gh", "auth", "token"))
+
+
+def publish_app(config, repository, tag, id=None):
+    checked = check_app(config, repository, tag, id)
+    run("gh", "workflow", "run", WORKFLOW, "-R", config["STORE_REPOSITORY"], "-f", "action=publish",
+        "-f", f"repository={repository}", "-f", f"tag={tag}", *(("-f", f"id={id}") if id else ()))
+    return f"{checked}\nThe publish workflow was started. It is not in the store yet: publish_status says when the run \"publish {repository} {tag}\" is done."
+
+
+def publish_status(config, run_id=None):
+    where = ("-R", config["STORE_REPOSITORY"])
+    fields = "databaseId,displayTitle,status,conclusion,createdAt,url"
+    if not run_id:
+        return run("gh", "run", "list", *where, "--workflow", WORKFLOW, "--limit", "10", "--json", fields)
+    text = run("gh", "run", "view", run_id, *where, "--json", fields)
+    if json.loads(text)["conclusion"] == "failure":
+        text += "\n" + run("gh", "run", "view", run_id, *where, "--log-failed")[-3000:]
+    return text
+
+
 def tool(run, description, properties=None, required=(), read_only=True):
     schema = {"type": "object", "properties": properties or {}, "required": list(required), "additionalProperties": False}
     return {"run": run, "about": {
@@ -54,6 +112,11 @@ def tool(run, description, properties=None, required=(), read_only=True):
 
 TOOLS = {t["about"]["name"]: t for t in (
     tool(publishing_guidelines, "How an app is published in Aiyu Store and where: the store folder, texts, pictures, versions, the release workflow. Read it first."),
+    tool(check_app, "Checks the pushed store folder of an app and whether its file patterns fit a release. Publishes nothing.", APP, ("repository", "tag")),
+    tool(publish_app, "Adds an app to the public store, or updates it: checks it, then starts the publish workflow with gh. Everybody can see the result, so only use it when the user asked to publish.",
+         APP, ("repository", "tag"), read_only=False),
+    tool(publish_status, "The last ten publish runs, or one run with its error log when it failed.",
+         {"run_id": {"type": "string", "pattern": r"^\d{1,20}$", "description": "databaseId of a run. Without it the last ten are listed"}}),
 )}
 
 

@@ -85,6 +85,25 @@ class Tools(unittest.TestCase):
         self.assertTrue(use("nothing")[0])
         self.assertTrue(use("publishing_guidelines", x="1")[0])
 
+    def test_publishes_only_what_passed_the_check(self):
+        app = {"repository": "aiyu-ayaan/tasker", "tag": "v1.2.0"}
+        with mock.patch.object(server, "check_app", return_value="fine"), mock.patch.object(server, "run") as run:
+            self.assertFalse(use("publish_app", **app, id="com.aiyu.tasker")[0])
+            self.assertEqual(run.call_args.args, (
+                "gh", "workflow", "run", "publish-app.yml", "-R", "aiyu-ayaan/aiyu-store", "-f", "action=publish",
+                "-f", "repository=aiyu-ayaan/tasker", "-f", "tag=v1.2.0", "-f", "id=com.aiyu.tasker"))
+        with mock.patch.object(server, "check_app", side_effect=server.Problem("no icon")), mock.patch.object(server, "run") as run:
+            self.assertEqual(use("publish_app", **app), (True, "no icon"))
+            run.assert_not_called()
+
+    def test_runs_nothing_for_wrong_arguments(self):
+        cases = [{"repository": "someone/tasker", "tag": "v1.2.0"}, {"repository": "--help", "tag": "v1.2.0"}, {"repository": "aiyu-ayaan/x", "tag": "nightly"},
+                 {"repository": "aiyu-ayaan/x", "tag": "v1.2.0", "id": "../x"}, {"repository": "aiyu-ayaan/x", "tag": "v1.2.0\n"}, {"repository": "aiyu-ayaan/x"}]
+        for arguments in cases:
+            with self.subTest(arguments), mock.patch.object(server.subprocess, "run") as run:
+                self.assertTrue(use("publish_app", **arguments)[0])
+                run.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
