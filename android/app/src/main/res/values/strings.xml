@@ -76,12 +76,31 @@
 
     <string name="library_empty">Nothing from the store is installed yet.</string>
     <string name="library_browse">Browse apps</string>
-    <string name="library_fresh">Everything is up to date</string>
-    <string name="installed">Installed</string>
     <plurals name="updates_ready">
         <item quantity="one">%1$d update is ready</item>
         <item quantity="other">%1$d updates are ready</item>
     </plurals>
+
+    <string name="own_ready">Aiyu Store %1$s is ready</string>
+    <string name="own_fresh">Aiyu Store is up to date</string>
+    <string name="own_development">Development build</string>
+    <string name="own_checking">Checking for updates</string>
+    <string name="own_failed">The store did not answer</string>
+    <string name="own_have">You have %1$s.</string>
+    <string name="own_restart">You have %1$s. The store closes while Android replaces it.</string>
+    <string name="own_channel">Versions of Aiyu Store</string>
+    <string name="own_no_notes">No notes for this version.</string>
+    <string name="later">Later</string>
+    <string name="check_now">Check now</string>
+    <string name="your_apps">Your apps</string>
+    <string name="apps_fresh">Every app is up to date.</string>
+    <string name="apps_none">Apps that you install get their updates here.</string>
+
+    <string name="maker">About the maker</string>
+    <string name="maker_title">Hi, I’m Ayaan</string>
+    <string name="maker_text">I’m a software engineer in Pune, India. In my own time I design and build complete systems, mostly in TypeScript and Kotlin. Every app in this store is one of them.</string>
+    <string name="maker_portfolio">Portfolio</string>
+    <string name="maker_write">Write to me</string>
 
     <string name="offline">You are offline. This is what the store showed last.</string>
     <string name="load_failed">The store did not answer. Check the connection.</string>

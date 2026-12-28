@@ -58,6 +58,23 @@ fun pickArtifact(build: Build, abis: List<String>, sdk: Int): Artifact? {
     return abis.firstNotNullOfOrNull { abi -> fits.find { it.arch == abi } } ?: fits.find { it.arch == "universal" }
 }
 
+/** The channel a version belongs to, as the server decides it. Whoever installed an alpha wants alphas. */
+fun channelOf(version: String) = when {
+    '-' !in version -> Channel.Stable
+    Regex("-(beta|rc)\\b").containsMatchIn(version) -> Channel.Beta
+    else -> Channel.Alpha
+}
+
+/**
+ * What the store itself can update to: the newest build of the channel, or of a steadier one, that is newer than [have]
+ * and has a file for this device. Unlike with apps there is no way down to a less stable channel.
+ */
+fun ownUpdate(builds: List<Build>, have: Long, channel: Channel, abis: List<String>, sdk: Int): Pair<Build, Artifact>? =
+    builds.filter { it.platform == ANDROID && it.channel <= channel }
+        .mapNotNull { build -> pickArtifact(build, abis, sdk)?.let { build to it } }
+        .filter { (_, file) -> file.versionCode!! > have }
+        .maxWithOrNull(compareBy(VersionOrder) { it.first.version })
+
 enum class Status { Install, Update, Open, Web, Unavailable }
 
 /** Android compares version codes, so the store does too. */

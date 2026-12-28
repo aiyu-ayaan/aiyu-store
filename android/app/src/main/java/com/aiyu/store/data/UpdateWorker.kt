@@ -17,7 +17,8 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val store = applicationContext.store
         store.refresh()
         if (store.load.value != Load.Ready) return Result.retry()
-        val waiting = store.catalog.value.filter { Store.view(it, store.installed.value[it.id], store.channels.value[it.id]).status == Status.Update }
+        val own = store.own(store.catalog.value, store.channels.value)?.takeIf { it.status == Status.Update && it.build?.version != store.skipped }
+        val waiting = listOfNotNull(own?.app) + store.catalog.value.filter { it.id != store.self && Store.view(it, store.installed.value[it.id], store.channels.value[it.id]).status == Status.Update }
         if (!store.visible) Notices.updates(applicationContext, waiting.map { it.name })
         return Result.success()
     }

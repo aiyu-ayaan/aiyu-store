@@ -67,6 +67,24 @@ class Store(private val context: Context) {
         get() = settings.getBoolean(WELCOMED, false)
         set(value) = settings.edit { putBoolean(WELCOMED, value) }
 
+    /** The store itself. It is no app of the lists: it has its place at the updates. */
+    val self: String = context.packageName
+    val version: Installed = installer.installed(self)!!
+
+    /** The version of the store that the person does not want to be asked about again. */
+    var skipped: String?
+        get() = settings.getString(SKIPPED, null)
+        set(value) = settings.edit { putString(SKIPPED, value) }
+
+    fun ownChannel(channels: Map<String, Channel>) = channels[self] ?: channelOf(version.version)
+
+    /** The store as the catalog knows it, or null when it is not in there, as with a development build. */
+    fun own(apps: List<App>, channels: Map<String, Channel>): View? {
+        val app = apps.find { it.id == self } ?: return null
+        val found = ownUpdate(app.builds, version.code, ownChannel(channels), android.os.Build.SUPPORTED_ABIS.toList(), android.os.Build.VERSION.SDK_INT)
+        return View(app, found?.first, found?.second, version, if (found == null) Status.Open else Status.Update)
+    }
+
     init {
         scope.launch {
             withContext(Dispatchers.IO) {
@@ -215,6 +233,7 @@ class Store(private val context: Context) {
 
     companion object {
         private const val WELCOMED = "welcomed"
+        private const val SKIPPED = "skipped"
 
         fun view(app: App, installed: Installed?, channel: Channel?): View {
             val build = pickBuild(app.builds, channel ?: Channel.Stable)

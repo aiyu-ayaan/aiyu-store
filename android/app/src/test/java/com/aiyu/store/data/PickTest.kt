@@ -28,6 +28,18 @@ class PickTest {
     }
 
     @Test
+    fun `the store updates itself within its channel`() {
+        fun own(version: String, channel: Channel, code: Long, platform: String = ANDROID) = build(version, channel, platform).copy(artifacts = listOf(file(code = code)))
+        val builds = listOf(own("0.0.2-alpha.1", Channel.Alpha, 4), own("0.0.1", Channel.Stable, 3), own("0.0.1-beta.2", Channel.Beta, 2), own("0.0.3", Channel.Stable, 9, "linux"))
+        fun offer(have: Long, channel: Channel) = ownUpdate(builds, have, channel, listOf("arm64-v8a"), 36)?.first?.version
+        assertEquals("0.0.2-alpha.1", offer(1, Channel.Alpha))
+        assertEquals("0.0.1", offer(2, Channel.Beta))
+        assertNull(offer(3, Channel.Stable))
+        assertNull(offer(4, Channel.Alpha))
+        assertEquals(listOf(Channel.Stable, Channel.Beta, Channel.Beta, Channel.Alpha), listOf("1.0.0", "1.0.0-beta.1", "1.0.0-rc.1", "1.0.0-alpha.1").map(::channelOf))
+    }
+
+    @Test
     fun `the file fits the processor and the Android version`() {
         val split = build("1.0.0", Channel.Stable).copy(artifacts = listOf(file("armeabi-v7a"), file("arm64-v8a")))
         assertEquals("arm64-v8a", pickArtifact(split, listOf("arm64-v8a", "armeabi-v7a"), 36)?.arch)

@@ -1,5 +1,6 @@
 package com.aiyu.store.ui
 
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateContentSize
@@ -46,6 +47,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
@@ -53,6 +55,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -117,10 +121,12 @@ const val HOME = "home"
 private const val FEATURE = "feature"
 private const val FOUND = "found"
 private const val MINE = "mine"
+const val WAITING = "waiting"
 
 private const val APPS = 0
 private const val SEARCH = 1
-const val LIBRARY = 2
+const val UPDATES = 2
+private const val LIBRARY = 3
 
 /** The newest first, everywhere. */
 fun inOrder(apps: List<App>) = apps.sortedByDescending { it.updatedAt }
@@ -130,15 +136,18 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
     val apps by store.catalog.collectAsStateWithLifecycle()
     val installed by store.installed.collectAsStateWithLifecycle()
     val channels by store.channels.collectAsStateWithLifecycle()
-    val ordered = remember(apps) { inOrder(apps) }
+    val ordered = remember(apps) { inOrder(apps).filter { it.id != store.self } }
     val updates = remember(ordered, installed, channels) { ordered.filter { Store.view(it, installed[it.id], channels[it.id]).status == Status.Update } }
     val saved = rememberSaveableStateHolder()
 
-    val tabs = remember(updates.size) {
+    val own = rememberOwn(store)
+    val count = updates.size + if (own?.status == Status.Update) 1 else 0
+    val tabs = remember(count) {
         listOf(
             NavTab(R.string.tab_apps, Icons.Outlined.Apps, Icons.Rounded.Apps),
             NavTab(R.string.tab_search, Icons.Outlined.Search, Icons.Rounded.Search),
-            NavTab(R.string.tab_library, Icons.Outlined.Widgets, Icons.Rounded.Widgets, updates.size),
+            NavTab(R.string.channel_updates, Icons.Outlined.SystemUpdate, Icons.Rounded.SystemUpdate, count),
+            NavTab(R.string.tab_library, Icons.Outlined.Widgets, Icons.Rounded.Widgets),
         )
     }
     val threshold = with(LocalDensity.current) { 8.dp.toPx() }
@@ -166,7 +175,8 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
                         when (shown) {
                             APPS -> Home(store, ordered.filter { it.forAndroid }, ordered.filter { !it.forAndroid }, columns, bottom, this, { tab.intValue = SEARCH }, onOpen)
                             SEARCH -> Search(store, ordered, columns, bottom, this, onOpen)
-                            else -> Library(store, ordered.filter { it.id in installed }, updates, columns, bottom, { tab.intValue = APPS }, onOpen)
+                            UPDATES -> Updates(store, own, updates, installed.keys.any { it != store.self }, columns, bottom, onOpen)
+                            else -> Library(store, ordered.filter { it.id in installed }, columns, bottom, { tab.intValue = APPS }, onOpen)
                         }
                     }
                 }
@@ -178,7 +188,7 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
 
 /** The list every tab is made of: pull to refresh, and nothing under the status bar. */
 @Composable
-private fun Page(store: Store, columns: Int, bottom: Dp, content: LazyGridScope.() -> Unit) {
+fun Page(store: Store, columns: Int, bottom: Dp, content: LazyGridScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     var pulling by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
@@ -205,15 +215,15 @@ private fun Page(store: Store, columns: Int, bottom: Dp, content: LazyGridScope.
     }
 }
 
-private fun LazyGridScope.full(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
+fun LazyGridScope.full(key: String, content: @Composable () -> Unit) = item(key, { GridItemSpan(maxLineSpan) }) { content() }
 
-private fun LazyGridScope.rows(store: Store, apps: List<App>, from: String, columns: Int, onOpen: (String, String) -> Unit) =
+fun LazyGridScope.rows(store: Store, apps: List<App>, from: String, columns: Int, onOpen: (String, String) -> Unit) =
     itemsIndexed(apps, { _, app -> "$from/${app.id}" }) { i, app ->
         AppRow(store, app, from, groupShape(i, apps.size, columns == 1), onOpen, Modifier.animateItem())
     }
 
 @Composable
-private fun Title(text: String, modifier: Modifier = Modifier) =
+fun Title(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(4.dp, 28.dp, 4.dp, 10.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 @Composable
@@ -223,8 +233,15 @@ private fun Home(store: Store, apps: List<App>, others: List<App>, columns: Int,
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = remember(apps, category) { apps.filter { category == null || it.category == category } }
     val scope = rememberCoroutineScope()
+    var about by rememberSaveable { mutableStateOf(false) }
+    if (about) MakerSheet { about = false }
     Page(store, columns, bottom) {
-        full("title") { Text(stringResource(R.string.app_name), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
+        full("title") {
+            Row(Modifier.padding(4.dp, 12.dp, 0.dp, 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.app_name), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+                FilledTonalIconButton({ about = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Person, stringResource(R.string.maker)) }
+            }
+        }
         full("search") {
             Surface(onSearch, Modifier.fillMaxWidth().height(56.dp).sharedSurface("search", CircleShape, scene), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -362,59 +379,18 @@ private fun Search(store: Store, apps: List<App>, columns: Int, bottom: Dp, scen
 }
 
 @Composable
-private fun Library(store: Store, mine: List<App>, updates: List<App>, columns: Int, bottom: Dp, onBrowse: () -> Unit, onOpen: (String, String) -> Unit) {
+private fun Library(store: Store, mine: List<App>, columns: Int, bottom: Dp, onBrowse: () -> Unit, onOpen: (String, String) -> Unit) {
     val jobs by store.jobs.collectAsStateWithLifecycle()
     val installed by store.installed.collectAsStateWithLifecycle()
-    val channels by store.channels.collectAsStateWithLifecycle()
     val catalog by store.catalog.collectAsStateWithLifecycle()
-    val install = LocalInstall.current
     // A first installation belongs here as well while it runs.
-    val coming = catalog.filter { it.id in jobs && it.id !in installed }
-    val rest = mine - updates.toSet()
+    val coming = catalog.filter { it.id in jobs && it.id !in installed && it.id != store.self }
     Page(store, columns, bottom) {
         full("title") { Text(stringResource(R.string.tab_library), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
         if (mine.isEmpty() && coming.isEmpty()) {
             full("empty") { Hint(Icons.Rounded.Widgets, stringResource(R.string.library_empty), stringResource(R.string.library_browse), onBrowse) }
             return@Page
         }
-        full("state") {
-            val open = updates.filter { it.id !in jobs }
-            val busy = jobs.values.filter { it.active }
-            Surface(Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
-                Column(Modifier.padding(20.dp), Arrangement.spacedBy(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
-                            Icon(if (updates.isEmpty() && busy.isEmpty()) Icons.Rounded.Check else Icons.Rounded.Download, null, tint = MaterialTheme.colorScheme.onPrimary)
-                        }
-                        Text(
-                            when {
-                                busy.isNotEmpty() -> stringResource(R.string.downloading)
-                                updates.isEmpty() -> stringResource(R.string.library_fresh)
-                                else -> pluralStringResource(R.plurals.updates_ready, updates.size, updates.size)
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                        )
-                    }
-                    if (busy.isNotEmpty()) {
-                        val done by animateFloatAsState(busy.map { it.done }.average().toFloat(), MaterialTheme.motionScheme.slowEffectsSpec(), label = "all")
-                        LinearWavyProgressIndicator({ done }, Modifier.fillMaxWidth(), trackColor = MaterialTheme.colorScheme.primary.copy(alpha = .24f))
-                    }
-                    if (open.isNotEmpty()) {
-                        val height = ButtonDefaults.MediumContainerHeight
-                        Button({ open.forEach { install(Store.view(it, installed[it.id], channels[it.id])) } }, modifier = Modifier.fillMaxWidth().heightIn(min = height), shapes = ButtonDefaults.shapesFor(height)) {
-                            Text(stringResource(if (open.size == 1) R.string.update else R.string.update_all), style = ButtonDefaults.textStyleFor(height))
-                        }
-                    }
-                }
-            }
-        }
-        if (coming.isNotEmpty() || updates.isNotEmpty()) {
-            full("updates") { Title(stringResource(R.string.channel_updates)) }
-            rows(store, coming + updates, MINE, columns, onOpen)
-        }
-        if (rest.isNotEmpty()) {
-            full("installed") { Title(stringResource(R.string.installed)) }
-            rows(store, rest, MINE, columns, onOpen)
-        }
+        rows(store, coming + mine, MINE, columns, onOpen)
     }
 }

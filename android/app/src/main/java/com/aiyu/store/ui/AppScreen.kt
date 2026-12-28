@@ -261,19 +261,7 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
             Text(stringResource(R.string.channel), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.channel_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val followed by store.channels.collectAsStateWithLifecycle()
-            val chosen = followed[app.id] ?: Channel.Stable
-            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-                channels.forEachIndexed { i, channel ->
-                    ToggleButton(
-                        channel == chosen, { store.follow(app.id, channel) }, Modifier.weight(1f),
-                        shapes = when (i) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            channels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
-                    ) { Text(channelName(channel)) }
-                }
-            }
+            ChannelChoice(channels, followed[app.id] ?: Channel.Stable) { store.follow(app.id, it) }
         }
         Availability(app)
         val others = written - setOfNotNull(newest)
@@ -303,6 +291,22 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
                     Text(stringResource(R.string.uninstall))
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ChannelChoice(channels: List<Channel>, chosen: Channel, onChoose: (Channel) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        channels.forEachIndexed { i, channel ->
+            ToggleButton(
+                channel == chosen, { onChoose(channel) }, Modifier.weight(1f),
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    channels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+            ) { Text(channelName(channel)) }
         }
     }
 }
@@ -361,7 +365,7 @@ private fun processor(arch: String) = when (arch) {
 
 /** A text from the server. It fades out after about [lines] until one wants more. */
 @Composable
-private fun Long(title: String, html: String, lines: Int, modifier: Modifier = Modifier) {
+fun Long(title: String, html: String, lines: Int, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.primary
     val text = remember(html, color) {
         val whole = AnnotatedString.fromHtml(html, TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline)))

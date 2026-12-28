@@ -109,7 +109,7 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
 
     LaunchedEffect(toUpdates) {
         if (!toUpdates) return@LaunchedEffect
-        tab.intValue = LIBRARY
+        tab.intValue = UPDATES
         store.welcomed = true
         stack.clear()
         stack.add(Place.Main)
@@ -163,6 +163,7 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
                 }
             }
         } }
+        if (here == Place.Main) OwnOffer(store) { tab.intValue = UPDATES }
     }
 }
 
