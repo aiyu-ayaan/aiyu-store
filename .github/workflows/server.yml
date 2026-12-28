@@ -107,7 +107,7 @@ jobs:
 
               docker compose up -d --wait
 
-          The image is private: run \`docker login ghcr.io\` once, with a token that may read packages.
+          While the package is private on GitHub, run \`docker login ghcr.io\` once, with a token that may read packages.
           EOF
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" docker-compose.yml env.example --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md $pre
