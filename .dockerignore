@@ -1,0 +1,11 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!web
+!desktop/package.json
+!server
+**/node_modules
+**/dist
+**/.astro
+**/target

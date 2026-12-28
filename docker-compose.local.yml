@@ -1,0 +1,11 @@
+# Builds the image from this folder, to try a change:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build --wait
+name: aiyu-store-local
+services:
+  store:
+    build: .
+    image: aiyu-store:local
+    restart: "no"
+    environment:
+      STORE_URL: http://127.0.0.1:8090
+      GITHUB_OWNER_ID: 76834976

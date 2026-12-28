@@ -1,0 +1,24 @@
+# The store from the published image. This file and a .env (see .env.example) are all the server needs.
+#   docker compose up -d --wait
+name: aiyu-store
+services:
+  store:
+    # Another version: STORE_TAG=sha-<commit> in .env
+    image: ghcr.io/aiyu-ayaan/aiyu-store:${STORE_TAG:-latest}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports:
+      # Only this computer. A reverse proxy or a tunnel with HTTPS belongs in front of it.
+      - "${STORE_BIND:-127.0.0.1:8090}:8090"
+    environment:
+      STORE_URL: ${STORE_URL:-https://store.aiyu.co.in}
+      GITHUB_OWNER_ID: ${GITHUB_OWNER_ID:-}
+      STORE_REPOSITORY_ID: ${STORE_REPOSITORY_ID:-}
+    volumes:
+      # Database, pictures and app files. Back this up.
+      - data:/data
+volumes:
+  data:

@@ -109,13 +109,17 @@ Add this as the last job of the release workflow, after the job that uploads the
 
 The run must come from a tag, `main` or `master`. The GitHub Release must be published, not a draft.
 
+The action uploads the app files, the video and the pictures to the store, which hands them out. A file can have 1 GB at
+most. With `files: github` below `tag`, app files and video stay on GitHub and the store only links to them. When a newer
+release arrives, the store deletes the files it replaced.
+
 **By hand:** the store's own repository can publish for the others from its folder `apps/<id>/`.
 
 ## Apps that are not open source
 
 The store learns from GitHub that a repository is private. Nothing has to be switched on. Then:
 
-- The action uploads the app files and the video, and the store hands them out. 1 GB is the limit for a file.
+- `files: github` is not possible: the files always go to the store.
 - The name of the repository and a source link are never shown, and `website` must not lead there.
 - Notes come only from `changelog.md`. The text of the GitHub Release is not used, because it can name internal things.
 

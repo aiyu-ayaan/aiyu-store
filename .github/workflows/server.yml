@@ -1,0 +1,117 @@
+# Tests, then the Docker image, then the owner's server. A pull request only runs the tests.
+#
+# Settings of the repository, for the last step. Without DEPLOY_HOST it is skipped.
+#   Variables: DEPLOY_HOST, DEPLOY_USER, DEPLOY_DIR (holds the .env, see .env.example)
+#   Secrets:   DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS (output of: ssh-keyscan <host>)
+#              TS_OAUTH_CLIENT_ID and TS_OAUTH_SECRET when the server is only reachable over Tailscale
+name: Server
+
+on:
+  push:
+    branches: [master]
+    paths: [server/**, web/**, publish/**, Dockerfile, docker-compose.yml, package.json, pnpm-lock.yaml, .github/workflows/server.yml]
+  pull_request:
+    paths: [server/**, web/**, publish/**, Dockerfile, docker-compose.yml, package.json, pnpm-lock.yaml, .github/workflows/server.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/aiyu-ayaan/aiyu-store
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm --filter @aiyu-store/web check
+
+  image:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.IMAGE }}:sha-${{ github.sha }}-${{ matrix.arch }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.arch }},mode=max
+
+  tag:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:sha-$GITHUB_SHA-amd64" "$IMAGE:sha-$GITHUB_SHA-arm64"
+
+  deploy:
+    needs: tag
+    if: vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    environment: production
+    # Two runs on the server at once would fight over the container.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+      DIR: ${{ vars.DEPLOY_DIR || 'aiyu-store' }}
+      TAILSCALE: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: env.TAILSCALE != ''
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: Replace the container
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          options=(-i ~/.ssh/deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          ssh "${options[@]}" "$TARGET" "test -f '$DIR/.env'" || { echo "::error::$DIR/.env is missing on the server, or the server did not answer"; exit 1; }
+          scp "${options[@]}" docker-compose.yml "$TARGET:$DIR/docker-compose.yml"
+          # --wait fails when the new container does not become healthy.
+          ssh "${options[@]}" "$TARGET" "cd '$DIR' && docker compose pull && docker compose up -d --wait && docker image prune -f"

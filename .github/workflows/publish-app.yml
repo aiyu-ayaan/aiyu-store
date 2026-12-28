@@ -24,12 +24,14 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         if: inputs.action == 'publish'
         with:
           repository: ${{ inputs.repository }}
           path: app
+          # APPS_TOKEN: a fine-grained token that may read the contents of the private app repositories.
+          token: ${{ secrets.APPS_TOKEN || github.token }}
       - name: Find the store folder
         id: folder
         env:
@@ -50,4 +52,5 @@ jobs:
           repository: ${{ inputs.repository }}
           tag: ${{ inputs.tag }}
           folder: ${{ steps.folder.outputs.path }}
+          token: ${{ secrets.APPS_TOKEN || github.token }}
           unlist: ${{ inputs.action == 'unlist' && inputs.id || '' }}

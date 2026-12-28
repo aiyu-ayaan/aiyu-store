@@ -20,3 +20,37 @@ pnpm install
 pnpm server      # http://127.0.0.1:8090
 pnpm test
 ```
+
+## How an app gets in
+
+A project holds a `store/` folder and calls the action of `publish/` in its release workflow. The action sends the app
+files, the video, the pictures and the texts to the server, which knows the project by a token that GitHub signs. The
+next release does the same, and the store offers the update. The rules are in the
+[publishing guidelines](skills/aiyu-store/GUIDELINES.md).
+
+## Hosting
+
+One container: server, website, SQLite database and app files. Everything it keeps is in the volume `data`.
+
+1. On the server, in an empty folder: copy `docker-compose.yml` there, and `.env.example` as `.env`. Fill in the `.env`.
+2. `docker compose up -d --wait`
+3. Put HTTPS in front of `127.0.0.1:8090`, with a reverse proxy or a Cloudflare Tunnel. App files are uploaded in pieces
+   of 64 MB, so a limit of 100 MB for a request is fine.
+
+`.github/workflows/server.yml` does the rest: each push to master is tested, built for amd64 and arm64, and put on the
+server. It needs these settings in the repository on GitHub:
+
+| Setting | Kind | Value |
+| --- | --- | --- |
+| `DEPLOY_HOST`, `DEPLOY_USER` | Variable | Where to connect. Without the host nothing is deployed |
+| `DEPLOY_DIR` | Variable | Folder with the `.env`, `aiyu-store` when empty |
+| `DEPLOY_SSH_KEY` | Secret | Private key of a user who may run Docker there |
+| `DEPLOY_KNOWN_HOSTS` | Secret | Output of `ssh-keyscan <host>`, checked by you |
+| `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Secret | Only when the server is reached over Tailscale |
+| `APPS_TOKEN` | Secret | Only to publish private repositories by hand: may read their contents |
+
+The first image on GitHub is private. Make the package public, or run `docker login ghcr.io` on the server once.
+
+Back to an earlier version: `STORE_TAG=sha-<commit>` in `.env`, then `docker compose up -d --wait`.
+
+To try the image here: `docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build --wait`
