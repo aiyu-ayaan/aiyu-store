@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { appId, link, route, start } from '../lib/router.svelte.ts';
+  import { appId, link, morph, route, start } from '../lib/router.svelte.ts';
   import { store } from '../lib/store.svelte.ts';
   import AppView from './AppView.svelte';
   import Get from './Get.svelte';
@@ -8,11 +8,15 @@
   import Icon from './Icon.svelte';
   import Library from './Library.svelte';
   import Logo from './Logo.svelte';
+  import Splash from './Splash.svelte';
   import WindowBar from './WindowBar.svelte';
 
   const id = $derived(appId());
   const running = $derived(Object.values(store.jobs));
   const progress = $derived(running.reduce((sum, job) => sum + (job.phase === 'install' ? 1 : job.done), 0) / (running.length || 1));
+
+  // The desktop app opens with the mark, which then travels into the bar. In a browser the page comes at once.
+  let splash = $state(true);
 
   start();
   onMount(() => void store.open());
@@ -47,8 +51,10 @@
   </a>
 {/snippet}
 
-{#if store.connected}
-  {#if store.native}<WindowBar />{/if}
+{#if store.native}<WindowBar />{/if}
+{#if store.native && splash}
+  <Splash onbuilt={() => morph(() => void (splash = false))} />
+{:else if store.connected}
   {#if !store.welcome}
     <header class={['bar', { framed: store.native }]}>
       <div class="wrap">
@@ -91,7 +97,7 @@
   .framed :is(a) { pointer-events: auto; }
   .framed .wrap { max-width: none; padding-right: 9.5rem; }
   .brand { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-weight: 720; font-stretch: 112%; text-decoration: none; }
-  .logo { width: 2rem; transition: rotate 0.6s var(--spring); }
+  .logo { width: 2rem; view-transition-name: logo; transition: rotate 0.6s var(--spring); }
   .brand:hover .logo { rotate: -10deg; }
   nav { display: flex; gap: 0.25rem; }
   .tab { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding-inline: 1rem; border-radius: 99px; color: var(--soft); font-weight: 600; text-decoration: none; transition: background-color 0.25s, color 0.25s; }
