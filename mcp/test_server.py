@@ -1,4 +1,6 @@
 import json
+import struct
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -109,6 +111,66 @@ class Tools(unittest.TestCase):
             with self.subTest(arguments), mock.patch.object(server.subprocess, "run") as run:
                 self.assertTrue(use("publish_app", **arguments)[0])
                 run.assert_not_called()
+
+
+class Update(unittest.TestCase):
+    """Against a repository on this computer in place of GitHub."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root, self.origin = Path(temp.name), Path(temp.name, "origin.git")
+        settings = {"GIT_CONFIG_GLOBAL": str(self.root / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}
+        (self.root / "gitconfig").write_text(f'[user]\nname = t\nemail = t@t.test\n[init]\ndefaultBranch = main\n[url "file://{self.origin}"]\ninsteadOf = https://github.com/aiyu-ayaan/app.git\n')
+        patches = mock.patch.dict("os.environ", settings), mock.patch.object(server, "check_folder", side_effect=self.check)
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        work = self.root / "work"
+        (work / "store").mkdir(parents=True)
+        (work / "README.md").write_text("mine")
+        (work / "store/store.toml").write_text("old")
+        self.git("init", "-q", "--bare", self.origin)
+        self.git("init", "-q", work)
+        self.git("-C", work, "add", ".")
+        self.git("-C", work, "commit", "-qm", "first")
+        self.git("-C", work, "push", "-q", self.origin, "HEAD:main")
+        self.icon = self.root / "picture"
+        self.icon.write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(8) + struct.pack(">II", 512, 512))
+        self.refuse = False
+
+    def check(self, folder, *_):
+        if self.refuse:
+            raise server.Problem("refused")
+        return "fine"
+
+    def git(self, *command):
+        return subprocess.run(["git", *map(str, command)], check=True, capture_output=True, text=True).stdout
+
+    def files(self):
+        return self.git("-C", self.origin, "ls-tree", "-r", "--name-only", "main").split()
+
+    def test_changes_texts_and_pictures_in_one_commit(self):
+        failed, text = use("update_app", repository="aiyu-ayaan/app", texts={"store.toml": "new"}, media={"icon.png": str(self.icon), "screenshots/android/01.png": str(self.icon)})
+        self.assertFalse(failed, text)
+        self.assertEqual(self.files(), ["README.md", "store/icon.png", "store/screenshots/android/01.png", "store/store.toml"])
+        self.assertEqual(self.git("-C", self.origin, "rev-list", "--count", "main").strip(), "2")
+        self.assertIn("=== store.toml\nnew", use("read_app", repository="aiyu-ayaan/app")[1])
+        self.assertFalse(use("update_app", repository="aiyu-ayaan/app", remove=["screenshots/android/01.png"])[0])
+        self.assertNotIn("store/screenshots/android/01.png", self.files())
+        self.assertIn("nothing changed", use("update_app", repository="aiyu-ayaan/app", texts={"store.toml": "new"})[1])
+
+    def test_pushes_nothing_that_is_refused(self):
+        secret = self.root / "secret"
+        secret.write_text("key")
+        cases = [{"texts": {"../README.md": "x"}}, {"texts": {"icon.png": "x"}}, {"media": {"icon.png": str(secret)}}, {"media": {"notes.txt": str(secret)}},
+                 {"media": {"icon.png": "picture"}}, {"remove": ["../README.md"]}, {"remove": ["icon.png"]}, {"texts": {"store.toml": 1}}, {"texts": "x"}]
+        for arguments in cases:
+            with self.subTest(arguments):
+                self.assertTrue(use("update_app", repository="aiyu-ayaan/app", **arguments)[0])
+        self.refuse = True
+        self.assertEqual(use("update_app", repository="aiyu-ayaan/app", texts={"store.toml": "bad"}), (True, "refused"))
+        self.assertEqual(self.files(), ["README.md", "store/store.toml"])
 
 
 if __name__ == "__main__":

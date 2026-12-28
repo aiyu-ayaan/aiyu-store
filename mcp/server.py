@@ -9,9 +9,11 @@ import hmac
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -25,9 +27,15 @@ APP = {
     "tag": {"type": "string", "pattern": r"^v?\d+\.\d+\.\d+[A-Za-z0-9.+-]*$", "description": "Tag of a published release, such as v1.2.0"},
     "id": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", "description": "App id, such as com.aiyu.tasker. To check, publish or update it is only needed when the repository has no store folder: apps/<id> of the store's repository is used then"},
 }
+# What a store folder may hold, and how the binary files begin.
+TEXTS = r"store\.toml|description\.md|changelog\.md"
+MEDIA = r"icon\.png|[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:mp4|webm)|screenshots/(?:android|desktop)/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(?:png|jpg|jpeg|webp)"
+STARTS = {".png": rb"\x89PNG\r\n\x1a\n", ".jpg": rb"\xff\xd8\xff", ".jpeg": rb"\xff\xd8\xff", ".webp": rb"RIFF....WEBP", ".mp4": rb"....ftyp", ".webm": rb"\x1a\x45\xdf\xa3"}
+MAX_FILE = 100_000_000  # GitHub refuses larger files
 INSTRUCTIONS = (
     "Publishes apps in Aiyu Store. Call publishing_guidelines before you prepare or publish an app: it says what the "
-    "store folder holds, how a release gets into the store, and where. Then check_app, publish_app and publish_status."
+    "store folder holds, how a release gets into the store, and where. Then check_app, publish_app and publish_status. "
+    "To change texts, icon, screenshots or video: read_app, update_app, then publish_app with the newest tag."
 )
 
 
@@ -58,33 +66,100 @@ def run(*command, **more):
     # Nobody sits there to answer a question of git or gh.
     env = os.environ | {"GH_PROMPT_DISABLED": "1", "GIT_TERMINAL_PROMPT": "0"} | more
     try:
-        done = subprocess.run([str(c) for c in command], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=120)
+        done = subprocess.run([str(c) for c in command], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL, timeout=600)
     except FileNotFoundError as err:
         raise Problem(f"{command[0]} is not installed where the MCP server runs") from err
     except subprocess.TimeoutExpired as err:
-        raise Problem(f"{command[0]} took longer than two minutes") from err
+        raise Problem(f"{command[0]} took longer than ten minutes") from err
     if done.returncode:
         raise Problem(f"{Path(command[0]).name} failed: {(done.stdout + done.stderr).strip()[-2000:]}")
     return done.stdout.strip()
 
 
-def check_app(config, repository, tag, id=None):
+@contextmanager
+def checkout(config, repository):
+    """A temporary clone with nothing but the store folder of the default branch, which is what the workflow takes too."""
     owner = config["STORE_REPOSITORY"].split("/")[0]
     if repository.split("/")[0].lower() != owner.lower():
         raise Problem(f"only repositories of {owner} can publish")
+    # A link in the repository must not lead to the files of this computer.
     with tempfile.TemporaryDirectory() as temp:
-        # Only the store folder, as it is on the default branch: the workflow takes that one too.
-        run("git", "clone", "--quiet", "--depth=1", "--filter=blob:none", "--no-checkout", "-c", "credential.https://github.com.helper=!gh auth git-credential",
+        run("git", "clone", "--quiet", "--depth=1", "--filter=blob:none", "--no-checkout", "-c", "core.symlinks=false", "-c", "credential.https://github.com.helper=!gh auth git-credential",
             f"https://github.com/{repository}.git", temp)
         # Not the cone mode, which also loads every file at the root.
         run("git", "-C", temp, "sparse-checkout", "set", "--no-cone", "/store/")
         run("git", "-C", temp, "checkout", "--quiet")
-        folder = Path(temp, "store")
+        yield Path(temp)
+
+
+def check_folder(folder, *release):
+    return run(sys.executable, ROOT / "publish/publish.py", "--check", folder, *release, GH_TOKEN=run("gh", "auth", "token"))
+
+
+def check_app(config, repository, tag, id=None):
+    with checkout(config, repository) as clone:
+        folder = clone / "store"
         if not (folder / "store.toml").is_file():
             folder = ROOT / "apps" / (id or "")
             if not id or not (folder / "store.toml").is_file():
                 raise Problem(f"{repository} has no store/store.toml on its default branch, and there is no apps/{id or '<id>'} in the store's repository")
-        return run(sys.executable, ROOT / "publish/publish.py", "--check", folder, f"{repository}@{tag}", GH_TOKEN=run("gh", "auth", "token"))
+        return check_folder(folder, f"{repository}@{tag}")
+
+
+def read_app(config, repository, id=None):
+    with checkout(config, repository) as clone:
+        branch = run("git", "-C", clone, "branch", "--show-current")
+        folder, where = clone / "store", f"store/ of {repository}, branch {branch}"
+        if not folder.is_dir() and id:
+            folder, where = ROOT / "apps" / id, f"apps/{id} of the store's repository. {repository} (branch {branch}) has no store folder yet"
+        if not folder.is_dir():
+            raise Problem(f"{repository} has no store folder on its default branch")
+        paths = sorted(p for p in folder.rglob("*") if p.is_file())
+        listed = "\n".join(f"{p.relative_to(folder).as_posix()} ({p.stat().st_size} bytes)" for p in paths)
+        texts = [f"=== {p.name}\n{p.read_text('utf-8', 'replace')}" for p in paths if re.fullmatch(TEXTS, p.relative_to(folder).as_posix())]
+        return "\n\n".join([where, listed, *texts])
+
+
+def read_media(path, source):
+    """The bytes of a picture or video on this computer. Nothing else may leave it, whatever its name says."""
+    source = Path(source)
+    if not source.is_absolute() or not source.is_file():
+        raise Problem(f"{source} is no absolute path of a file on the computer of the MCP server")
+    if source.stat().st_size > MAX_FILE:
+        raise Problem(f"{source} is larger than 100 MB")
+    data = source.read_bytes()
+    if not re.match(STARTS[Path(path).suffix], data, re.S):
+        raise Problem(f"{source} is no {Path(path).suffix[1:]} file")
+    return data
+
+
+def update_app(config, repository, texts=None, media=None, remove=None, id=None):
+    texts, media, remove = texts or {}, media or {}, remove or []
+    for paths, allowed in ((texts, TEXTS), (media, MEDIA), (remove, f"{TEXTS}|{MEDIA}")):
+        if wrong := [p for p in paths if not isinstance(p, str) or not re.fullmatch(allowed, p, re.A)]:
+            raise Problem(f"not a file of the store folder, or in the wrong argument: {wrong[0]}")
+    if not all(isinstance(value, str) for value in (*texts.values(), *media.values())):
+        raise Problem("texts and media take a text for each file")
+    files = {path: text.encode() for path, text in texts.items()} | {path: read_media(path, source) for path, source in media.items()}
+    with checkout(config, repository) as clone:
+        folder = clone / "store"
+        if not folder.exists() and id and (ROOT / "apps" / id).is_dir():
+            shutil.copytree(ROOT / "apps" / id, folder)
+        for path in remove:
+            if not (folder / path).is_file():
+                raise Problem(f"{path} does not exist")
+            (folder / path).unlink()
+        for path, data in files.items():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_bytes(data)
+        checked = check_folder(folder)
+        run("git", "-C", clone, "add", "--all", "--force", "--", "store")
+        if not run("git", "-C", clone, "status", "--porcelain"):
+            raise Problem("nothing changed: the store folder is like this already")
+        run("git", "-C", clone, "commit", "--quiet", "-m", "docs: update the Aiyu Store listing")
+        run("git", "-C", clone, "push", "--quiet", "origin", "HEAD")
+        commit = run("git", "-C", clone, "rev-parse", "--short", "HEAD")
+    return f"{checked}\nPushed as {commit} to {repository}. The store shows it after publish_app with the newest tag."
 
 
 def publish_app(config, repository, tag, id=None):
@@ -121,6 +196,16 @@ def tool(run, description, properties=None, required=(), read_only=True):
 TOOLS = {t["about"]["name"]: t for t in (
     tool(publishing_guidelines, "How an app is published in Aiyu Store and where: the store folder, texts, pictures, versions, the release workflow. Read it first."),
     tool(check_app, "Checks the pushed store folder of an app and whether its file patterns fit a release. Publishes nothing.", APP, ("repository", "tag")),
+    tool(read_app, "The store folder of an app as it is now: its files, store.toml, description and changelog.", {key: APP[key] for key in ("repository", "id")}, ("repository",)),
+    tool(update_app, "Changes the listing of an app: name, tagline, texts, icon, screenshots, video. Checks the result and pushes it as one commit to store/ on the default branch "
+         "of the app's repository. The first call can create the folder. publish_app then brings it into the store.",
+         {"repository": APP["repository"], "id": APP["id"],
+          "texts": {"type": "object", "additionalProperties": {"type": "string"}, "description": "Complete new content by file: store.toml, description.md, changelog.md"},
+          "media": {"type": "object", "additionalProperties": {"type": "string"},
+                    "description": "Absolute path on the computer of the MCP server by target: icon.png, screenshots/android/01.png, screenshots/desktop/01.webp, launch.mp4. "
+                                   "store.toml must name a video as https://github.com/<repository>/blob/<branch>/store/launch.mp4"},
+          "remove": {"type": "array", "items": {"type": "string"}, "description": "Files to delete, such as screenshots/android/05.png"}},
+         ("repository",), read_only=False),
     tool(publish_app, "Adds an app to the public store, or updates it: checks it, then starts the publish workflow with gh. Everybody can see the result, so only use it when the user asked to publish.",
          APP, ("repository", "tag"), read_only=False),
     tool(unlist_app, "Hides an app from the store. Nothing is deleted, and publish_app lists it again.", {"id": APP["id"]}, ("id",), read_only=False),
@@ -138,8 +223,9 @@ def call(config, name, arguments):
     if missing := [key for key in schema["required"] if key not in arguments]:
         raise Problem(f"{name} needs {', '.join(missing)}")
     for key, value in arguments.items():
-        if not isinstance(value, str) or not re.fullmatch(schema["properties"][key]["pattern"], value, re.A):
-            raise Problem(f"{key} is not valid. {schema['properties'][key]['description']}")
+        about = schema["properties"][key]
+        if not isinstance(value, {"string": str, "object": dict, "array": list}[about["type"]]) or not re.fullmatch(about.get("pattern", ".*"), str(value), re.A | re.S):
+            raise Problem(f"{key} is not valid. {about['description']}")
     return TOOLS[name]["run"](config, **arguments)
 
 
