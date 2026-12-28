@@ -44,6 +44,9 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -51,8 +54,6 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,15 +63,11 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -94,6 +91,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -103,6 +102,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aiyu.store.R
@@ -125,10 +125,6 @@ const val LIBRARY = 2
 /** The newest first, everywhere. */
 fun inOrder(apps: List<App>) = apps.sortedByDescending { it.updatedAt }
 
-private class Tab(val label: Int, val icon: ImageVector)
-
-private val tabs = listOf(Tab(R.string.tab_apps, Icons.Rounded.Apps), Tab(R.string.tab_search, Icons.Rounded.Search), Tab(R.string.tab_library, Icons.Rounded.Widgets))
-
 @Composable
 fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> Unit) {
     val apps by store.catalog.collectAsStateWithLifecycle()
@@ -138,20 +134,28 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
     val updates = remember(ordered, installed, channels) { ordered.filter { Store.view(it, installed[it.id], channels[it.id]).status == Status.Update } }
     val saved = rememberSaveableStateHolder()
 
-    @Composable
-    fun icon(i: Int) = BadgedBox({ if (i == LIBRARY && updates.isNotEmpty()) Badge { Text("${updates.size}") } }) { Icon(tabs[i].icon, null) }
+    val tabs = remember(updates.size) {
+        listOf(
+            NavTab(R.string.tab_apps, Icons.Outlined.Apps, Icons.Rounded.Apps),
+            NavTab(R.string.tab_search, Icons.Outlined.Search, Icons.Rounded.Search),
+            NavTab(R.string.tab_library, Icons.Outlined.Widgets, Icons.Rounded.Widgets, updates.size),
+        )
+    }
+    val threshold = with(LocalDensity.current) { 8.dp.toPx() }
+    val scrolled = remember(threshold) { ScrolledAway(threshold) }
+    LaunchedEffect(tab.intValue) { scrolled.away = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val wide = maxWidth >= 600.dp
         val columns = if (maxWidth >= 840.dp) 2 else 1
+        // The bar floats over the lists, so they end above it.
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp + if (wide) 0.dp else FloatingNavBarSpec.ExpandedTotalHeight
         Row(Modifier.fillMaxSize()) {
-            if (wide) WideNavigationRail {
-                tabs.forEachIndexed { i, it -> WideNavigationRailItem(tab.intValue == i, { tab.intValue = i }, { icon(i) }, { Text(stringResource(it.label)) }, railExpanded = false) }
-            }
-            Column(Modifier.weight(1f)) {
+            if (wide) FloatingNavRail(tabs, tab.intValue, { tab.intValue = it })
+            Box(Modifier.weight(1f).nestedScroll(scrolled)) {
                 val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                 AnimatedContent(
-                    tab.intValue, Modifier.weight(1f),
+                    tab.intValue, Modifier.fillMaxSize(),
                     transitionSpec = {
                         val way = if (targetState > initialState) 1 else -1
                         (slideInHorizontally(slide) { it / 5 * way } + fadeIn()) togetherWith (slideOutHorizontally(slide) { -it / 5 * way } + fadeOut())
@@ -160,15 +164,13 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
                 ) { shown ->
                     saved.SaveableStateProvider(shown) {
                         when (shown) {
-                            APPS -> Home(store, ordered, columns, this, { tab.intValue = SEARCH }, onOpen)
-                            SEARCH -> Search(store, ordered, columns, this, onOpen)
-                            else -> Library(store, ordered.filter { it.id in installed }, updates, columns, { tab.intValue = APPS }, onOpen)
+                            APPS -> Home(store, ordered, columns, bottom, this, { tab.intValue = SEARCH }, onOpen)
+                            SEARCH -> Search(store, ordered, columns, bottom, this, onOpen)
+                            else -> Library(store, ordered.filter { it.id in installed }, updates, columns, bottom, { tab.intValue = APPS }, onOpen)
                         }
                     }
                 }
-                if (!wide) ShortNavigationBar {
-                    tabs.forEachIndexed { i, it -> ShortNavigationBarItem(tab.intValue == i, { tab.intValue = i }, { icon(i) }, { Text(stringResource(it.label)) }) }
-                }
+                if (!wide) FloatingNavBar(tabs, tab.intValue, scrolled.away, { tab.intValue = it }, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -176,12 +178,11 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
 
 /** The list every tab is made of: pull to refresh, and nothing under the status bar. */
 @Composable
-private fun Page(store: Store, columns: Int, bottomInset: Boolean, content: LazyGridScope.() -> Unit) {
+private fun Page(store: Store, columns: Int, bottom: Dp, content: LazyGridScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     var pulling by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottom = if (bottomInset) WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
     PullToRefreshBox(
         pulling,
         {
@@ -196,7 +197,7 @@ private fun Page(store: Store, columns: Int, bottomInset: Boolean, content: Lazy
     ) {
         LazyVerticalGrid(
             GridCells.Fixed(columns), Modifier.fillMaxHeight().widthIn(max = 1040.dp).align(Alignment.TopCenter), rememberLazyGridState(),
-            contentPadding = PaddingValues(16.dp, top + 16.dp, 16.dp, bottom + 24.dp),
+            contentPadding = PaddingValues(16.dp, top + 16.dp, 16.dp, bottom),
             verticalArrangement = Arrangement.spacedBy(if (columns == 1) 3.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
@@ -216,13 +217,13 @@ private fun Title(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(4.dp, 28.dp, 4.dp, 10.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 @Composable
-private fun Home(store: Store, apps: List<App>, columns: Int, scene: AnimatedVisibilityScope, onSearch: () -> Unit, onOpen: (String, String) -> Unit) {
+private fun Home(store: Store, apps: List<App>, columns: Int, bottom: Dp, scene: AnimatedVisibilityScope, onSearch: () -> Unit, onOpen: (String, String) -> Unit) {
     val load by store.load.collectAsStateWithLifecycle()
     val categories = remember(apps) { apps.map { it.category }.distinct().sorted() }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = remember(apps, category) { apps.filter { category == null || it.category == category } }
     val scope = rememberCoroutineScope()
-    Page(store, columns, bottomInset = columns > 1) {
+    Page(store, columns, bottom) {
         full("title") { Text(stringResource(R.string.app_name), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
         full("search") {
             Surface(onSearch, Modifier.fillMaxWidth().height(56.dp).sharedSurface("search", CircleShape, scene), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -312,7 +313,7 @@ fun Hint(icon: ImageVector, text: String, action: String? = null, onAction: () -
 }
 
 @Composable
-private fun Search(store: Store, apps: List<App>, columns: Int, scene: AnimatedVisibilityScope, onOpen: (String, String) -> Unit) {
+private fun Search(store: Store, apps: List<App>, columns: Int, bottom: Dp, scene: AnimatedVisibilityScope, onOpen: (String, String) -> Unit) {
     val field = rememberTextFieldState()
     val focus = remember { FocusRequester() }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -344,7 +345,7 @@ private fun Search(store: Store, apps: List<App>, columns: Int, scene: AnimatedV
             Hint(Icons.Rounded.Search, stringResource(R.string.search_none, query))
         } else {
             LazyVerticalGrid(
-                GridCells.Fixed(columns), Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
+                GridCells.Fixed(columns), Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, bottom),
                 verticalArrangement = Arrangement.spacedBy(if (columns == 1) 3.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) { rows(store, found, FOUND, columns, onOpen) }
         }
@@ -352,7 +353,7 @@ private fun Search(store: Store, apps: List<App>, columns: Int, scene: AnimatedV
 }
 
 @Composable
-private fun Library(store: Store, mine: List<App>, updates: List<App>, columns: Int, onBrowse: () -> Unit, onOpen: (String, String) -> Unit) {
+private fun Library(store: Store, mine: List<App>, updates: List<App>, columns: Int, bottom: Dp, onBrowse: () -> Unit, onOpen: (String, String) -> Unit) {
     val jobs by store.jobs.collectAsStateWithLifecycle()
     val installed by store.installed.collectAsStateWithLifecycle()
     val channels by store.channels.collectAsStateWithLifecycle()
@@ -361,7 +362,7 @@ private fun Library(store: Store, mine: List<App>, updates: List<App>, columns: 
     // A first installation belongs here as well while it runs.
     val coming = catalog.filter { it.id in jobs && it.id !in installed }
     val rest = mine - updates.toSet()
-    Page(store, columns, bottomInset = columns > 1) {
+    Page(store, columns, bottom) {
         full("title") { Text(stringResource(R.string.tab_library), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
         if (mine.isEmpty() && coming.isEmpty()) {
             full("empty") { Hint(Icons.Rounded.Widgets, stringResource(R.string.library_empty), stringResource(R.string.library_browse), onBrowse) }
