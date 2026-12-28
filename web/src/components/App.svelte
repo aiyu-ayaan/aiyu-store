@@ -7,6 +7,7 @@
   import Home from './Home.svelte';
   import Icon from './Icon.svelte';
   import Library from './Library.svelte';
+  import Logo from './Logo.svelte';
   import WindowBar from './WindowBar.svelte';
 
   const id = $derived(appId());
@@ -51,7 +52,7 @@
   {#if !store.welcome}
     <header class={['bar', { framed: store.native }]}>
       <div class="wrap">
-        <a class="brand" href="/" onclick={link}><img src="/icon.svg" alt="" width="30" height="30" />Aiyu Store</a>
+        <a class="brand" href="/" onclick={link}><span class="logo"><Logo /></span>Aiyu Store</a>
         <nav aria-label="Main">
           {#if store.native}
             {@render tab('/', 'Apps', 'grid')}
@@ -90,8 +91,8 @@
   .framed :is(a) { pointer-events: auto; }
   .framed .wrap { max-width: none; padding-right: 9.5rem; }
   .brand { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-weight: 720; font-stretch: 112%; text-decoration: none; }
-  .brand img { transition: rotate 0.6s var(--spring); }
-  .brand:hover img { rotate: -10deg; }
+  .logo { width: 2rem; transition: rotate 0.6s var(--spring); }
+  .brand:hover .logo { rotate: -10deg; }
   nav { display: flex; gap: 0.25rem; }
   .tab { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding-inline: 1rem; border-radius: 99px; color: var(--soft); font-weight: 600; text-decoration: none; transition: background-color 0.25s, color 0.25s; }
   .tab:hover { color: var(--ink); }

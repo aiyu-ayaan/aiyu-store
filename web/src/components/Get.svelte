@@ -3,6 +3,7 @@
   import { platformName, size } from '../lib/format.ts';
   import { pickBuild } from '../lib/pick.ts';
   import { store } from '../lib/store.svelte.ts';
+  import Logo from './Logo.svelte';
 
   const agent = navigator.userAgent;
   const mine = /Android/.test(agent) ? 'android' : /Windows/.test(agent) ? 'windows' : /Linux/.test(agent) ? 'linux' : '';
@@ -19,7 +20,7 @@
 </script>
 
 <div class="wrap">
-  <img src="/icon.svg" alt="" width="112" height="112" />
+  <div class="logo"><Logo /></div>
   <h1 tabindex="-1">Get Aiyu Store</h1>
   {#if files.length}
     <p class="soft">This is the one file you download by hand. The store installs and updates the apps.</p>
@@ -38,7 +39,7 @@
 
 <style>
   .wrap { display: grid; justify-items: center; gap: 1.2rem; padding-block: clamp(3rem, 12vh, 7rem); text-align: center; }
-  img { animation: land 0.9s var(--spring); }
+  .logo { width: 112px; animation: land 0.9s var(--spring); }
   h1 { font-size: clamp(2.2rem, 1.4rem + 3.2vw, 3.9rem); }
   p { font-size: 1.15rem; max-width: 46ch; }
   ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.5rem; margin: 1rem 0 0; padding: 0; list-style: none; }
