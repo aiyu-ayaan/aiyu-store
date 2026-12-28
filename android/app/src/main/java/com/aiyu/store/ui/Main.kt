@@ -244,18 +244,23 @@ private fun Home(store: Store, apps: List<App>, others: List<App>, columns: Int,
             }
         }
         if (load == Load.Offline) full("offline") { Offline() }
-        if (apps.isEmpty()) {
+        if (apps.isEmpty() && others.isEmpty()) {
             full("empty") {
                 Box(Modifier.fillMaxWidth().height(360.dp), Alignment.Center) {
-                    if (load == Load.Failed) Hint(Icons.Rounded.CloudOff, stringResource(R.string.load_failed), stringResource(R.string.retry)) { scope.launch { store.refresh() } }
-                    else LoadingIndicator(Modifier.size(72.dp))
+                    when (load) {
+                        Load.Failed -> Hint(Icons.Rounded.CloudOff, stringResource(R.string.load_failed), stringResource(R.string.retry)) { scope.launch { store.refresh() } }
+                        Load.Ready -> Hint(Icons.Rounded.Apps, stringResource(R.string.no_apps))
+                        else -> LoadingIndicator(Modifier.size(72.dp))
+                    }
                 }
             }
             return@Page
         }
-        full("new") { Title(stringResource(R.string.new_and_updated)) }
-        full("features") { Features(apps.take(8), onOpen) }
-        full("all") { Title(stringResource(R.string.all_apps)) }
+        if (apps.isNotEmpty()) {
+            full("new") { Title(stringResource(R.string.new_and_updated)) }
+            full("features") { Features(apps.take(8), onOpen) }
+            full("all") { Title(stringResource(R.string.all_apps)) }
+        }
         if (categories.size > 1) full("categories") {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
                 (listOf(null) + categories).forEach { one ->

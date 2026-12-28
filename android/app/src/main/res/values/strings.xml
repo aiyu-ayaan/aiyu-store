@@ -29,6 +29,7 @@
     <string name="cancel">Cancel</string>
     <string name="resume">Continue</string>
     <string name="uninstall">Uninstall</string>
+    <string name="no_apps">No apps yet. They appear here when the first one is published.</string>
     <string name="retry">Try again</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
