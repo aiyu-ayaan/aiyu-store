@@ -119,18 +119,17 @@ const val HOME = "home"
 private const val FEATURE = "feature"
 private const val FOUND = "found"
 private const val MINE = "mine"
-const val WAITING = "waiting"
 
 private const val APPS = 0
 private const val SEARCH = 1
-private const val LIBRARY = 2
-const val MY = 3
+const val LIBRARY = 2
+private const val MY = 3
 
 /** The newest first, everywhere. */
 fun inOrder(apps: List<App>) = apps.sortedByDescending { it.updatedAt }
 
 @Composable
-fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> Unit) {
+fun MainScreen(store: Store, tab: MutableIntState, onUpdate: () -> Unit, onOpen: (String, String) -> Unit) {
     val apps by store.catalog.collectAsStateWithLifecycle()
     val installed by store.installed.collectAsStateWithLifecycle()
     val channels by store.channels.collectAsStateWithLifecycle()
@@ -139,13 +138,13 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
     val saved = rememberSaveableStateHolder()
 
     val own = rememberOwn(store)
-    val count = updates.size + if (own?.status == Status.Update) 1 else 0
-    val tabs = remember(count) {
+    val news = if (own?.status == Status.Update) 1 else 0
+    val tabs = remember(updates.size, news) {
         listOf(
             NavTab(R.string.tab_apps, Icons.Outlined.Apps, Icons.Rounded.Apps),
             NavTab(R.string.tab_search, Icons.Outlined.Search, Icons.Rounded.Search),
-            NavTab(R.string.tab_library, Icons.Outlined.Widgets, Icons.Rounded.Widgets),
-            NavTab(R.string.tab_my, Icons.Outlined.Person, Icons.Rounded.Person, count),
+            NavTab(R.string.tab_library, Icons.Outlined.Widgets, Icons.Rounded.Widgets, updates.size),
+            NavTab(R.string.tab_my, Icons.Outlined.Person, Icons.Rounded.Person, news),
         )
     }
     val threshold = with(LocalDensity.current) { 8.dp.toPx() }
@@ -173,8 +172,8 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
                         when (shown) {
                             APPS -> Home(store, ordered.filter { it.forAndroid }, ordered.filter { !it.forAndroid }, columns, bottom, this, { tab.intValue = SEARCH }, onOpen)
                             SEARCH -> Search(store, ordered, columns, bottom, this, onOpen)
-                            MY -> My(store, own, updates, installed.keys.any { it != store.self }, columns, bottom, onOpen)
-                            else -> Library(store, ordered.filter { it.id in installed }, columns, bottom, { tab.intValue = APPS }, onOpen)
+                            MY -> My(store, own, bottom, onUpdate)
+                            else -> Library(store, ordered.filter { it.id in installed }, updates, columns, bottom, { tab.intValue = APPS }, onOpen)
                         }
                     }
                 }
@@ -377,18 +376,26 @@ private fun Search(store: Store, apps: List<App>, columns: Int, bottom: Dp, scen
 }
 
 @Composable
-private fun Library(store: Store, mine: List<App>, columns: Int, bottom: Dp, onBrowse: () -> Unit, onOpen: (String, String) -> Unit) {
+private fun Library(store: Store, mine: List<App>, updates: List<App>, columns: Int, bottom: Dp, onBrowse: () -> Unit, onOpen: (String, String) -> Unit) {
     val jobs by store.jobs.collectAsStateWithLifecycle()
     val installed by store.installed.collectAsStateWithLifecycle()
     val catalog by store.catalog.collectAsStateWithLifecycle()
     // A first installation belongs here as well while it runs.
     val coming = catalog.filter { it.id in jobs && it.id !in installed && it.id != store.self }
+    val channels by store.channels.collectAsStateWithLifecycle()
+    val install = LocalInstall.current
+    val open = updates.filter { it.id !in jobs }
     Page(store, columns, bottom) {
-        full("title") { Text(stringResource(R.string.tab_library), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
+        full("title") {
+            Row(Modifier.padding(4.dp, 12.dp, 0.dp, 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.tab_library), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.displaySmall)
+                if (open.size > 1) Button({ open.forEach { install(Store.view(it, installed[it.id], channels[it.id])) } }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.update_all)) }
+            }
+        }
         if (mine.isEmpty() && coming.isEmpty()) {
             full("empty") { Hint(Icons.Rounded.Widgets, stringResource(R.string.library_empty), stringResource(R.string.library_browse), onBrowse) }
             return@Page
         }
-        rows(store, coming + mine, MINE, columns, onOpen)
+        rows(store, coming + updates + (mine - updates.toSet()), MINE, columns, onOpen)
     }
 }

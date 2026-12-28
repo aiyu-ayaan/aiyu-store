@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 sealed interface Place {
     data object Welcome : Place
     data object Main : Place
+    data object Update : Place
     data class App(val id: String, val from: String) : Place
     data class Shots(val id: String, val index: Int) : Place
     data class Video(val id: String) : Place
@@ -52,6 +53,7 @@ private val stackSaver = listSaver<SnapshotStateList<Place>, String>(
             when (it) {
                 Place.Welcome -> "welcome"
                 Place.Main -> "main"
+                Place.Update -> "update"
                 is Place.App -> "app ${it.id} ${it.from}"
                 is Place.Shots -> "shots ${it.id} ${it.index}"
                 is Place.Video -> "video ${it.id}"
@@ -66,6 +68,7 @@ private val stackSaver = listSaver<SnapshotStateList<Place>, String>(
                 "shots" -> Place.Shots(part[1], part[2].toInt())
                 "video" -> Place.Video(part[1])
                 "main" -> Place.Main
+                "update" -> Place.Update
                 else -> Place.Welcome
             }
         }.let { mutableStateListOf(*it.toTypedArray()) }
@@ -109,7 +112,7 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
 
     LaunchedEffect(toUpdates) {
         if (!toUpdates) return@LaunchedEffect
-        tab.intValue = MY
+        tab.intValue = LIBRARY
         store.welcomed = true
         stack.clear()
         stack.add(Place.Main)
@@ -150,7 +153,8 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
                                     store.welcomed = true
                                     stack[0] = Place.Main
                                 }
-                                Place.Main -> MainScreen(store, tab) { id, from -> stack.add(Place.App(id, from)) }
+                                Place.Main -> MainScreen(store, tab, onUpdate = { stack.add(Place.Update) }) { id, from -> stack.add(Place.App(id, from)) }
+                                Place.Update -> UpdateScreen(store) { stack.removeLastOrNull() }
                                 is Place.App -> AppScreen(
                                     store, place, onBack = { stack.removeLastOrNull() },
                                     onShot = { stack.add(Place.Shots(place.id, it)) }, onVideo = { stack.add(Place.Video(place.id)) },
@@ -163,14 +167,14 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
                 }
             }
         } }
-        if (here == Place.Main) OwnOffer(store) { tab.intValue = MY }
+        if (here == Place.Main) OwnOffer(store) { stack.add(Place.Update) }
     }
 }
 
 private fun depth(place: Place) = when (place) {
     Place.Welcome -> 0
     Place.Main -> 1
-    is Place.App -> 2
+    Place.Update, is Place.App -> 2
     is Place.Shots, is Place.Video -> 3
 }
 

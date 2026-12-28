@@ -83,6 +83,7 @@
         <item quantity="other">%1$d updates are ready</item>
     </plurals>
 
+    <string name="app_update">App update</string>
     <string name="own_ready">Aiyu Store %1$s is ready</string>
     <string name="own_fresh">Aiyu Store is up to date</string>
     <string name="own_development">Development build</string>
@@ -94,11 +95,7 @@
     <string name="own_no_notes">No notes for this version.</string>
     <string name="later">Later</string>
     <string name="check_now">Check now</string>
-    <string name="your_apps">Your apps</string>
-    <string name="apps_fresh">Every app is up to date.</string>
-    <string name="apps_none">Apps that you install get their updates here.</string>
 
-    <string name="maker">About the maker</string>
     <string name="maker_title">Hi, I’m Ayaan</string>
     <string name="maker_text">I’m a software engineer in Pune, India. In my own time I design and build complete systems, mostly in TypeScript and Kotlin. Every app in this store is one of them.</string>
     <string name="maker_portfolio">Portfolio</string>

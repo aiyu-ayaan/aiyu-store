@@ -6,19 +6,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,7 +50,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aiyu.store.R
-import com.aiyu.store.data.App
 import com.aiyu.store.data.Channel
 import com.aiyu.store.data.Load
 import com.aiyu.store.data.Status
@@ -119,32 +125,41 @@ fun OwnOffer(store: Store, onUpdate: () -> Unit) {
     )
 }
 
-/** The last tab: the maker, and new versions of the store and of the installed apps. */
+/** The last tab belongs to the maker. One row leads to the update of the store. */
 @Composable
-fun My(store: Store, own: View?, updates: List<App>, any: Boolean, columns: Int, bottom: Dp, onOpen: (String, String) -> Unit) {
-    val jobs by store.jobs.collectAsStateWithLifecycle()
-    val installed by store.installed.collectAsStateWithLifecycle()
-    val channels by store.channels.collectAsStateWithLifecycle()
-    val install = LocalInstall.current
-    val open = updates.filter { it.id !in jobs }
-    val shown = own?.build?.version ?: store.version.version
-    val notes = if (own == null) "" else rememberNotes(store, shown)
-    var about by rememberSaveable { mutableStateOf(false) }
-    if (about) MakerSheet { about = false }
-    Page(store, columns, bottom) {
-        full("title") { Text(stringResource(R.string.tab_my), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
-        full("maker") { MakerRow { about = true } }
-        full("updates") { Title(stringResource(R.string.channel_updates)) }
-        full("own") { OwnCard(store, own) }
-        full("apps") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Title(stringResource(R.string.your_apps), Modifier.weight(1f))
-                if (open.size > 1) Button({ open.forEach { install(Store.view(it, installed[it.id], channels[it.id])) } }, modifier = Modifier.padding(top = 18.dp), shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.update_all)) }
+fun My(store: Store, own: View?, bottom: Dp, onUpdate: () -> Unit) = Page(store, 1, bottom) {
+    full("title") { Text(stringResource(R.string.tab_my), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
+    full("maker") { Maker() }
+    full("update") {
+        val build = own?.build
+        Surface(onUpdate, Modifier.padding(top = 28.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = if (build != null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.padding(20.dp, 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Icon(Icons.Rounded.SystemUpdate, null)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.app_update), style = MaterialTheme.typography.titleMedium)
+                    Text(if (build != null) stringResource(R.string.own_ready, build.version) else stringResource(R.string.own_have, store.version.version), style = MaterialTheme.typography.bodyMedium)
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
             }
         }
-        if (updates.isEmpty()) full("fresh") {
-            Text(stringResource(if (any) R.string.apps_fresh else R.string.apps_none), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else rows(store, updates, WAITING, columns, onOpen)
+    }
+}
+
+/** The store itself: its version, its channel and what is new. The apps get their updates in the library. */
+@Composable
+fun UpdateScreen(store: Store, onBack: () -> Unit) {
+    val own = rememberOwn(store)
+    val channels by store.channels.collectAsStateWithLifecycle()
+    val shown = own?.build?.version ?: store.version.version
+    val notes = if (own == null) "" else rememberNotes(store, shown)
+    Page(store, 1, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 16.dp) {
+        full("title") {
+            Row(Modifier.padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                FilledTonalIconButton(onBack, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                Text(stringResource(R.string.app_update), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        full("own") { OwnCard(store, own) }
         if (own != null) {
             full("channel") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
