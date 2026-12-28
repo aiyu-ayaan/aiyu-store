@@ -14,7 +14,8 @@ let running: ViewTransition | null = null;
 
 /** Changes the view so that what is in both views moves from its old place to its new one. */
 async function change(back: boolean, update: () => void | Promise<void>) {
-  if (!document.startViewTransition || stillness()) {
+  // The browser engine that the AppImage brings along stops drawing for good in a transition, so the desktop app has none.
+  if (!document.startViewTransition || '__TAURI_INTERNALS__' in window || stillness()) {
     await update();
     await tick();
     return;

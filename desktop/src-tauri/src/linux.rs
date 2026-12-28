@@ -285,11 +285,23 @@ fn own_entry(file: &Path, temp: &Path) -> Option<String> {
         files.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "desktop")).find_map(|p| {
             // It can be a link, but not one that leads out of the AppImage.
             let real = p.canonicalize().ok().filter(|r| r.starts_with(&inside))?;
-            fs::read_to_string(real).ok()
+            Some(with_window(&fs::read_to_string(real).ok()?, p.file_stem()?.to_str()?))
         })
     });
     let _ = fs::remove_dir_all(temp);
     found.filter(|text| text.contains("[Desktop Entry]") && text.contains("\nExec="))
+}
+
+/// The dock finds the icon of a window by name: the one in the entry, or else the file name of the entry, which is
+/// another one here. Windows write that name in small letters, so an entry with `Tasker` for `tasker` is corrected too.
+fn with_window(entry: &str, file: &str) -> String {
+    let name = file.to_lowercase();
+    let own = entry.lines().find_map(|l| l.strip_prefix("StartupWMClass=")).map(str::trim).filter(|own| !own.is_empty());
+    if own.is_some_and(|own| own.to_lowercase() != name) {
+        return entry.into();
+    }
+    let rest: Vec<&str> = entry.lines().filter(|l| !l.starts_with("StartupWMClass=")).collect();
+    rest.join("\n").replacen("[Desktop Entry]", &format!("[Desktop Entry]\nStartupWMClass={name}"), 1) + "\n"
 }
 
 /// Points the entry at our file and icon, and says which arguments its command has.
@@ -396,6 +408,20 @@ mod tests {
         replace(&part, &file).unwrap();
         assert!(is_appimage(&file) && !part.exists() && fs::metadata(&file).unwrap().permissions().mode() & 0o111 == 0o111);
         let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn the_dock_finds_the_window() {
+        for (file, own, expected) in [
+            ("tasker", "StartupWMClass=Tasker\n", "tasker"),
+            ("Unpack", "", "unpack"),
+            ("kinema-desktop", "StartupWMClass=Kinema\n", "Kinema"),
+            ("betweenus", "StartupWMClass=betweenus\n", "betweenus"),
+        ] {
+            let entry = with_window(&format!("[Desktop Entry]\nName=A\n{own}[Desktop Action new]\nExec=a\n"), file);
+            let main = entry.split("\n[").next().unwrap();
+            assert!(main.contains(&format!("\nStartupWMClass={expected}")) && entry.matches("StartupWMClass").count() == 1, "{entry}");
+        }
     }
 
     #[test]
