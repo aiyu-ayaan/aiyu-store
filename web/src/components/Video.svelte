@@ -2,8 +2,10 @@
   import { tick } from 'svelte';
   import { media, type AppPage } from '../lib/api.ts';
   import { morph } from '../lib/router.svelte.ts';
+  import { store } from '../lib/store.svelte.ts';
   import AppIcon from './AppIcon.svelte';
   import Icon from './Icon.svelte';
+  import WindowBar from './WindowBar.svelte';
 
   /** Nothing is loaded before somebody presses play. */
   let { page }: { page: AppPage } = $props();
@@ -38,6 +40,8 @@
       <video src={media(page.video ?? '')} controls autoplay playsinline onerror={() => (failed = true)}></video>
     {/if}
     <button class="close" onclick={close}><Icon name="close" /><span class="sr">Close the video</span></button>
+    <!-- A modal dialog blocks everything outside it, the buttons of the window too. -->
+    {#if store.native}<WindowBar />{/if}
   </dialog>
 {/if}
 
@@ -54,5 +58,7 @@
   video, .failed { view-transition-name: video; border-radius: 16px; background: #000; }
   video { max-width: min(94vw, 80rem); height: min(88dvh, 60rem); }
   .failed { display: grid; justify-items: center; gap: 1.2rem; padding: 3rem; background: var(--panel); }
+  /* A transition name can be on the page only once. */
+  dialog :global(.buttons) { view-transition-name: none; }
   .close { position: fixed; top: calc(var(--bar) + 0.5rem); right: 1.2rem; display: grid; place-items: center; width: 3rem; height: 3rem; border: 0; border-radius: 99px; background: var(--raised); color: var(--ink); cursor: pointer; }
 </style>
