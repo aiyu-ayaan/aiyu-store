@@ -164,7 +164,7 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
                 ) { shown ->
                     saved.SaveableStateProvider(shown) {
                         when (shown) {
-                            APPS -> Home(store, ordered, columns, bottom, this, { tab.intValue = SEARCH }, onOpen)
+                            APPS -> Home(store, ordered.filter { it.forAndroid }, ordered.filter { !it.forAndroid }, columns, bottom, this, { tab.intValue = SEARCH }, onOpen)
                             SEARCH -> Search(store, ordered, columns, bottom, this, onOpen)
                             else -> Library(store, ordered.filter { it.id in installed }, updates, columns, bottom, { tab.intValue = APPS }, onOpen)
                         }
@@ -217,7 +217,7 @@ private fun Title(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier.padding(4.dp, 28.dp, 4.dp, 10.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 
 @Composable
-private fun Home(store: Store, apps: List<App>, columns: Int, bottom: Dp, scene: AnimatedVisibilityScope, onSearch: () -> Unit, onOpen: (String, String) -> Unit) {
+private fun Home(store: Store, apps: List<App>, others: List<App>, columns: Int, bottom: Dp, scene: AnimatedVisibilityScope, onSearch: () -> Unit, onOpen: (String, String) -> Unit) {
     val load by store.load.collectAsStateWithLifecycle()
     val categories = remember(apps) { apps.map { it.category }.distinct().sorted() }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
@@ -254,6 +254,15 @@ private fun Home(store: Store, apps: List<App>, columns: Int, bottom: Dp, scene:
             }
         }
         rows(store, shown, HOME, columns, onOpen)
+        if (others.isNotEmpty()) {
+            full("others") {
+                Column(Modifier.padding(bottom = 12.dp)) {
+                    Title(stringResource(R.string.others))
+                    Text(stringResource(R.string.others_text), Modifier.padding(horizontal = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            rows(store, others, HOME, columns, onOpen)
+        }
     }
 }
 
@@ -326,7 +335,7 @@ private fun Search(store: Store, apps: List<App>, columns: Int, bottom: Dp, scen
     val found = remember(apps, query) {
         val words = query.lowercase().split(' ').filter { it.isNotEmpty() }
         apps.filter { app -> "${app.name} ${app.tagline} ${categoryName(app.category)}".lowercase().let { text -> words.all { it in text } } }
-            .sortedByDescending { it.name.startsWith(query, ignoreCase = true) }
+            .sortedWith(compareByDescending<App> { it.forAndroid }.thenByDescending { it.name.startsWith(query, ignoreCase = true) })
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         TextField(

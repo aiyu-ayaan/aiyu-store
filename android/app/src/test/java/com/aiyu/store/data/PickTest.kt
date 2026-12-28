@@ -44,6 +44,7 @@ class PickTest {
         assertEquals(Status.Open, status(7, file()))
         assertEquals(Status.Open, status(7, null))
         assertEquals(Status.Unavailable, status(null, null))
+        assertEquals(Status.Web, status(null, null, "https://learn.test/"))
     }
 
     @Test

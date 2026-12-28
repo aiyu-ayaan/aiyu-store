@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,6 +91,7 @@ import com.aiyu.store.data.ANDROID
 import com.aiyu.store.data.AppPage
 import com.aiyu.store.data.Channel
 import com.aiyu.store.data.Screenshot
+import com.aiyu.store.data.Status
 import com.aiyu.store.data.Store
 import com.aiyu.store.data.mediaUrl
 import kotlinx.coroutines.CancellationException
@@ -148,6 +150,7 @@ fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) 
                         facts.forEachIndexed { i, (label, value) -> Fact(stringResource(label), value, i, facts.size, Modifier.weight(1f)) }
                     }
                     PageAction(store, view, jobs[app.id])
+                    Text(stringResource(R.string.runs_on, app.runsOn), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     problems[app.id]?.let {
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) { Text(it, Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
                     }
@@ -237,7 +240,8 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (view.installed != null) Text(stringResource(R.string.installed_version, view.installed.version), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (app.web != null && view.status != Status.Web) OutlinedButton({ links.openUri(app.web) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.open_web)) }
                 OutlinedButton({ links.openUri("https://github.com/${page.repository}") }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Code, null, Modifier.padding(end = 8.dp).size(18.dp))
                     Text(stringResource(R.string.source))

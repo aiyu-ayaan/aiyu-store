@@ -219,7 +219,7 @@ class Store(private val context: Context) {
         fun view(app: App, installed: Installed?, channel: Channel?): View {
             val build = pickBuild(app.builds, channel ?: Channel.Stable)
             val artifact = build?.let { pickArtifact(it, android.os.Build.SUPPORTED_ABIS.toList(), android.os.Build.VERSION.SDK_INT) }
-            return View(app, build, artifact, installed, status(installed?.code, artifact))
+            return View(app, build, artifact, installed, status(installed?.code, artifact, app.web))
         }
     }
 }

@@ -46,9 +46,17 @@ data class App(
     val category: String,
     val icon: String? = null,
     val color: String? = null,
+    /** Where the app runs in a browser. */
+    val web: String? = null,
     @SerialName("updated_at") val updatedAt: String,
     val builds: List<Build>,
-)
+) {
+    /** The others are for a computer or the browser. The store shows them in a section of their own. */
+    val forAndroid get() = builds.any { it.platform == ANDROID }
+
+    /** `Linux, Windows, Web` */
+    val runsOn get() = (builds.map { platformName(it.platform) }.distinct() + listOfNotNull(web?.let { "Web" })).joinToString()
+}
 
 @Serializable
 data class Screenshot(val platform: String, val url: String, val width: Int, val height: Int)
@@ -76,6 +84,8 @@ private data class Catalog(val apps: List<App>)
 /** `smart-home` reads as "Smart home". */
 fun categoryName(slug: String) = slug.replaceFirstChar(Char::uppercase).replace('-', ' ')
 
+private fun platformName(platform: String) = platform.replaceFirstChar(Char::uppercase)
+
 fun mediaUrl(path: String) = BuildConfig.STORE_URL + path
 
 /** The store's server. Calls block, so they belong on an IO thread. */
@@ -97,7 +107,7 @@ class Api(private val kept: File) {
 
     fun page(id: String): AppPage = json.decodeFromString(read("apps/$id"))
 
-    private fun parse(text: String) = json.decodeFromString<Catalog>(text).apps.filter { app -> app.builds.any { it.platform == ANDROID } }
+    private fun parse(text: String) = json.decodeFromString<Catalog>(text).apps
 
     private fun read(path: String): String {
         val connection = URL("${BuildConfig.STORE_URL}/api/v1/$path").openConnection() as HttpURLConnection

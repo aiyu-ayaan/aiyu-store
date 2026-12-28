@@ -68,7 +68,7 @@ private val spots = listOf(
 @Composable
 fun WelcomeScreen(store: Store, onEnter: () -> Unit) {
     val apps by store.catalog.collectAsStateWithLifecycle()
-    val shown = remember(apps) { inOrder(apps).take(spots.size) }
+    val shown = remember(apps) { inOrder(apps).filter { it.forAndroid }.take(spots.size) }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
         if (maxWidth > maxHeight) {
             Row(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(32.dp), Alignment.CenterVertically) {

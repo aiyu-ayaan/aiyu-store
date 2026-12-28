@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -224,6 +226,13 @@ fun RowAction(store: Store, view: View, work: Work?) {
             "work" -> FilledTonalIconButton({ store.cancel(view.app.id) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, stringResource(R.string.cancel)) }
             Status.Install.name -> FilledTonalButton(::start, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.install)) }
             Status.Update.name -> Button(::start, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.update)) }
+            Status.Web.name -> {
+                val links = LocalUriHandler.current
+                TextButton({ view.app.web?.let(links::openUri) }, shapes = ButtonDefaults.shapes()) {
+                    Text(stringResource(R.string.open))
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.in_browser), Modifier.padding(start = 6.dp).size(16.dp))
+                }
+            }
             Status.Open.name -> TextButton(open, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.open)) }
         }
     }
@@ -236,6 +245,7 @@ fun PageAction(store: Store, view: View, work: Work?, modifier: Modifier = Modif
     val open = rememberOpen(store, view.app.id)
     val touch = LocalHapticFeedback.current
     val context = LocalContext.current
+    val links = LocalUriHandler.current
     val height = ButtonDefaults.MediumContainerHeight
     AnimatedContent(work != null, modifier.fillMaxWidth(), transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.92f)) }, label = "action") { working ->
         if (working) {
@@ -260,6 +270,7 @@ fun PageAction(store: Store, view: View, work: Work?, modifier: Modifier = Modif
                     Status.Install -> R.string.install
                     Status.Update -> R.string.update
                     Status.Open -> R.string.open
+                    Status.Web -> R.string.open_web
                     Status.Unavailable -> R.string.unavailable
                 },
             )
@@ -270,7 +281,11 @@ fun PageAction(store: Store, view: View, work: Work?, modifier: Modifier = Modif
                 Button(
                     {
                         touch.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        if (view.status == Status.Open) open() else install(view)
+                        when (view.status) {
+                            Status.Open -> open()
+                            Status.Web -> view.app.web?.let(links::openUri)
+                            else -> install(view)
+                        }
                     },
                     modifier = Modifier.weight(1f).heightIn(min = height), enabled = view.status != Status.Unavailable, shapes = ButtonDefaults.shapesFor(height),
                 ) { Text(label, style = ButtonDefaults.textStyleFor(height)) }
@@ -319,6 +334,7 @@ fun AppRow(store: Store, app: App, from: String, shape: Shape, onOpen: (String, 
                     text, style = MaterialTheme.typography.bodyMedium, maxLines = if (problem != null && work == null) 5 else 2, overflow = TextOverflow.Ellipsis,
                     color = if (problem != null && work == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!app.forAndroid) Text(app.runsOn, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
             RowAction(store, view, work)
         }

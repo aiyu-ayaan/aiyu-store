@@ -55,13 +55,14 @@ fun pickArtifact(build: Build, abis: List<String>, sdk: Int): Artifact? {
     return abis.firstNotNullOfOrNull { abi -> fits.find { it.arch == abi } } ?: fits.find { it.arch == "universal" }
 }
 
-enum class Status { Install, Update, Open, Unavailable }
+enum class Status { Install, Update, Open, Web, Unavailable }
 
 /** Android compares version codes, so the store does too. */
-fun status(installedCode: Long?, artifact: Artifact?): Status = when {
+fun status(installedCode: Long?, artifact: Artifact?, web: String? = null): Status = when {
     installedCode != null && artifact?.versionCode != null && artifact.versionCode > installedCode -> Status.Update
     installedCode != null -> Status.Open
     artifact != null -> Status.Install
+    web != null -> Status.Web
     else -> Status.Unavailable
 }
 

@@ -15,6 +15,11 @@
     <string name="new_and_updated">Just updated</string>
     <string name="all_apps">All apps</string>
     <string name="category_all">All</string>
+    <string name="others">Also by Aiyu</string>
+    <string name="others_text">Apps for your computer and for the browser.</string>
+    <string name="runs_on">Runs on %1$s</string>
+    <string name="open_web">Open in the browser</string>
+    <string name="in_browser">in the browser</string>
 
     <string name="install">Install</string>
     <string name="update">Update</string>
