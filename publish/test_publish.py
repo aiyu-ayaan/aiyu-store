@@ -1,3 +1,4 @@
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,6 +62,27 @@ class Folder(unittest.TestCase):
         for root, message in cases:
             with self.subTest(message), self.assertRaisesRegex(publish.Problem, message):
                 publish.read_folder(root)
+
+
+class Check(Folder):
+    def test_finds_what_the_store_refuses(self):
+        def icon(root, width, height):
+            (root / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(8) + struct.pack(">II", width, height))
+            return root
+
+        self.assertEqual(publish.check(icon(self.folder(), 512, 512))[0], [])
+        toml = TOML.replace('"productivity"', '"Smart Home"').replace('[files]', 'video = "https://youtu.be/x"\nwebsite = "http://x.test"\n[files]')
+        wrong = " ".join(publish.check(icon(self.folder(toml), 512, 300))[0])
+        for part in ("category", "video", "website", "square"):
+            self.assertIn(part, wrong)
+
+    def test_notes_of_one_version(self):
+        root = self.folder()
+        self.assertEqual(publish.written_notes(root, "1.0.0"), "")
+        (root / "changelog.md").write_text("# Changelog\n\n## [1.1.0] - 2026-12-01\n\n- New\n\n## 5 things\n\n## v1.0.0\n\n## Fixed\n\nOld\n")
+        self.assertEqual(publish.written_notes(root, "1.1.0"), "- New\n\n## 5 things")
+        self.assertEqual(publish.written_notes(root, "1.0.0"), "## Fixed\n\nOld")
+        self.assertEqual(publish.written_notes(root, "1.2.0"), "")
 
 
 class Files(unittest.TestCase):

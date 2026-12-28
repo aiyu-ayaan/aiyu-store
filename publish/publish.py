@@ -1,6 +1,10 @@
 """Lists a GitHub Release in Aiyu Store. Run by action.yml; standard library only.
 
 The app files stay on GitHub. This reads the store folder, inspects the release files and sends the store what they are.
+
+    python3 publish.py --check store [owner/repository@tag]
+
+checks a folder on this computer and publishes nothing. With a release it also looks whether the file patterns fit.
 """
 
 import fnmatch
@@ -8,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -63,6 +68,62 @@ def read_folder(folder):
         if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
     )
     return info, (folder / "description.md").read_text("utf-8"), folder / "icon.png", shots
+
+
+def written_notes(folder, version):
+    """The part of changelog.md below the heading of this version."""
+    path = Path(folder, "changelog.md")
+    if not path.is_file():
+        return ""
+    # Only headings with a version: a "## New" inside the notes belongs to them.
+    parts = re.split(r"^## +\[?v?(\d+\.\d+\.\d+[^\]\s]*)\]?.*$", path.read_text("utf-8"), flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2])).get(version, "").strip()
+
+
+def check(folder, release=None):
+    """What the store would refuse, and what looks bad there. The first list must be empty."""
+    info, description, icon, shots = read_folder(folder)
+    wrong, better = [], []
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", info["id"], re.A):
+        wrong.append("id: letters, digits, dots, dashes and underscores only")
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", info["category"], re.A):
+        wrong.append("category: small letters, digits and dashes only, such as smart-home")
+    for field, text, most in (("name", info["name"], 60), ("tagline", info["tagline"], 120), ("description.md", description, 20_000)):
+        if not text.strip() or len(text) > most:
+            wrong.append(f"{field}: between 1 and {most} characters, it has {len(text)}")
+    for field in ("website", "web"):
+        if field in info and not str(info[field]).startswith("https://"):
+            wrong.append(f"{field}: must start with https://")
+    if "video" in info and not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/(?:blob|raw|releases/download)/[^?#\\]+\.(?:mp4|webm)", str(info["video"])):
+        wrong.append("video: must be the GitHub link of an .mp4 or .webm file")
+    head = icon.read_bytes()[:24]
+    if head[:8] != b"\x89PNG\r\n\x1a\n":
+        wrong.append("icon.png is not a PNG file")
+    else:
+        width, height = struct.unpack(">II", head[16:24])
+        if width != height:
+            wrong.append(f"icon.png must be square, it is {width}x{height}")
+        elif width < 512:
+            better.append(f"icon.png is {width}x{height}; 512x512 looks sharp everywhere")
+    if len(shots) > 16:
+        wrong.append(f"at most 16 screenshots, there are {len(shots)}")
+    if sum(p.stat().st_size for p in (icon, *shots)) > 58_000_000:
+        wrong.append("icon and screenshots together must stay below 58 MB")
+    if not shots:
+        better.append("no screenshots")
+    if len(description) < 200:
+        better.append("description.md is very short")
+    if release:
+        repository, _, tag = release.partition("@")
+        found = github(f"repos/{repository}/releases/tags/{urllib.parse.quote(tag, safe='')}")
+        if not SEMVER.fullmatch(tag.removeprefix("v")):
+            wrong.append(f"the tag {tag} is no version such as v1.2.0")
+        if "video" in info and not info["video"].lower().startswith(f"https://github.com/{repository}/".lower()):
+            wrong.append(f"video: must be a file of {repository}")
+        if info["files"]:
+            for platform, _, asset in pick_assets(info["files"], found["assets"]):
+                print(f"{platform}: {asset['name']}")
+    return wrong, better
 
 
 def pick_assets(files, assets):
@@ -256,6 +317,14 @@ def send(store, path, content_type=None, body=b"", method="POST", more=None):
 
 
 def main():
+    if sys.argv[1:2] == ["--check"]:
+        wrong, better = check(*(sys.argv[2:4] or ["store"]))
+        for text in better:
+            print(f"could be better: {text}")
+        if wrong:
+            raise Problem("; ".join(wrong))
+        print("The store accepts this folder.")
+        return
     store = os.environ["STORE_URL"].rstrip("/")
     if unlist := os.environ.get("UNLIST"):
         send(store, f"/api/v1/apps/{urllib.parse.quote(unlist, safe='')}/unlist")
@@ -273,13 +342,12 @@ def main():
     for platform, kind, asset in pick_assets(info["files"], release["assets"]) if info["files"] else []:
         print(f"Inspecting {asset['name']}", flush=True)
         artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig"), store if private else None))
-    notes, video = release.get("body") or "", info.get("video")
+    version, video = tag.removeprefix("v"), info.get("video")
+    notes = written_notes(os.environ.get("FOLDER") or "store", version)
     if private:
         # The page of the store is public. Release notes of a private repository can name things that are not.
-        written = Path(os.environ.get("FOLDER") or "store", "changelog.md")
-        notes = written.read_text("utf-8") if written.is_file() else ""
         if not notes:
-            print("::warning::The repository is private and has no changelog.md in its store folder, so the store shows no notes")
+            print(f"::warning::The repository is private and changelog.md has no part for {version}, so the store shows no notes")
         video = private_video(store, repository, video) if video else None
     manifest = {
         **{key: info[key] for key in REQUIRED},
@@ -287,8 +355,8 @@ def main():
         "web": info.get("web"),
         "video": video,
         "description": description,
-        "version": tag.removeprefix("v"),
-        "notes": notes,
+        "version": version,
+        "notes": notes if private else notes or release.get("body") or "",
         "published_at": release["published_at"],
         "artifacts": artifacts,
         # The newest hundred are enough for a list that people read.

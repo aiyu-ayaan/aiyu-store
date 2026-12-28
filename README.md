@@ -9,6 +9,7 @@ One place to find, install and update the applications made by aiyu-ayaan. In de
 | `desktop/` | Tauri app for Linux and Windows |
 | `android/` | Android app, Jetpack Compose with Material 3 Expressive |
 | `publish/` | GitHub Action that publishes a release to the store |
+| `skills/aiyu-store/` | [Publishing guidelines](skills/aiyu-store/GUIDELINES.md), and the skill that lets an AI agent follow them |
 
 ## Development
 
