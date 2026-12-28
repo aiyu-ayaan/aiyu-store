@@ -201,7 +201,7 @@ private fun Page(store: Store, columns: Int, bottom: Dp, content: LazyGridScope.
             verticalArrangement = Arrangement.spacedBy(if (columns == 1) 3.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
         )
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.surface.copy(alpha = .92f)))
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.surface))
     }
 }
 

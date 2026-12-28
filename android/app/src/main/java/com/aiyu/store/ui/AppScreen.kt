@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -92,6 +90,10 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -178,12 +180,14 @@ fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) 
                 }
                 Box(Modifier.navigationBarsPadding().height(32.dp))
             }
-            // The clock stays readable once the field of colour has gone.
+            // Once the field of colour has gone, a bar keeps the text away from the clock and the back button.
             val gone by remember { derivedStateOf { scroll.value > 700 } }
-            val veil by animateFloatAsState(if (gone) .92f else 0f, label = "veil")
+            val veil by animateFloatAsState(if (gone) 1f else 0f, label = "veil")
             Box(Modifier.fillMaxSize(), Alignment.TopStart) {
-                Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).graphicsLayer { alpha = veil }.background(MaterialTheme.colorScheme.surface))
-                FilledTonalIconButton(onBack, modifier = Modifier.statusBarsPadding().padding(12.dp), shapes = IconButtonDefaults.shapes()) {
+                Box(Modifier.fillMaxWidth().graphicsLayer { alpha = veil }.background(MaterialTheme.colorScheme.surface).statusBarsPadding().height(64.dp), Alignment.CenterStart) {
+                    Text(app.name, Modifier.padding(start = 72.dp, end = 20.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalIconButton(onBack, modifier = Modifier.statusBarsPadding().padding(12.dp, 8.dp), shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
                 }
             }
@@ -213,7 +217,9 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
     val pictures = shots(page)
     if (pictures.isNotEmpty() || page.video != null) {
         // One height for the whole row; a wide picture sets it, so that it fits the screen.
-        val high = if (pictures.any { it.width > it.height }) 208.dp else 320.dp
+        val widest = pictures.maxOfOrNull { it.width.toFloat() / it.height } ?: 0f
+        val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+        val high = if (widest > 1) minOf(208.dp, (screen - 40.dp) / widest).coerceAtLeast(150.dp) else 320.dp
         LazyRow(Modifier.fillMaxWidth().padding(top = 24.dp), rememberLazyListState(), PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (page.video != null) item("video") {
                 Box(
@@ -362,7 +368,8 @@ private fun Long(title: String, html: String, lines: Int, modifier: Modifier = M
         whole.subSequence(0, whole.text.trimEnd().length)
     }
     var open by rememberSaveable { mutableStateOf(false) }
-    var cut by remember { mutableStateOf(false) }
+    // Kept like `open`: an open text is never measured as cut again.
+    var cut by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()), Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         val fade = Modifier.heightIn(max = 24.dp * lines).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
