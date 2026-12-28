@@ -153,6 +153,9 @@ def update_app(config, repository, texts=None, media=None, remove=None, id=None)
             (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).write_bytes(data)
         checked = check_folder(folder)
+        if files:
+            # Git would keep a path that was a link as one, with the picture as its target.
+            run("git", "-C", clone, "rm", "--quiet", "--cached", "--ignore-unmatch", "--", *(f"store/{path}" for path in files))
         run("git", "-C", clone, "add", "--all", "--force", "--", "store")
         if not run("git", "-C", clone, "status", "--porcelain"):
             raise Problem("nothing changed: the store folder is like this already")
@@ -255,6 +258,8 @@ def answer(config, message):
                 text, failed = call(config, params.get("name"), params.get("arguments") or {}), False
             except Problem as problem:
                 text, failed = str(problem), True
+            except (OSError, ValueError) as err:
+                text, failed = f"{type(err).__name__}: {err}", True
             return reply | {"result": {"content": [{"type": "text", "text": text}], "isError": failed}}
     return reply | {"error": {"code": -32601, "message": f"unknown method {message['method']}"}}
 

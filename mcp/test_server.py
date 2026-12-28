@@ -160,11 +160,20 @@ class Update(unittest.TestCase):
         self.assertNotIn("store/screenshots/android/01.png", self.files())
         self.assertIn("nothing changed", use("update_app", repository="aiyu-ayaan/app", texts={"store.toml": "new"})[1])
 
+    def test_a_link_becomes_a_file(self):
+        work = self.root / "work"
+        (work / "store/icon.png").symlink_to("/etc/passwd")
+        self.git("-C", work, "add", ".")
+        self.git("-C", work, "commit", "-qm", "link")
+        self.git("-C", work, "push", "-q", self.origin, "HEAD:main")
+        self.assertFalse(use("update_app", repository="aiyu-ayaan/app", media={"icon.png": str(self.icon)})[0])
+        self.assertTrue(self.git("-C", self.origin, "ls-tree", "main", "store/icon.png").startswith("100644"))
+
     def test_pushes_nothing_that_is_refused(self):
         secret = self.root / "secret"
         secret.write_text("key")
         cases = [{"texts": {"../README.md": "x"}}, {"texts": {"icon.png": "x"}}, {"media": {"icon.png": str(secret)}}, {"media": {"notes.txt": str(secret)}},
-                 {"media": {"icon.png": "picture"}}, {"remove": ["../README.md"]}, {"remove": ["icon.png"]}, {"texts": {"store.toml": 1}}, {"texts": "x"}]
+                 {"media": {"icon.png": "picture"}}, {"remove": ["../README.md"]}, {"remove": ["icon.png"]}, {"texts": {"store.toml": 1}}, {"texts": {"store.toml": "\ud800"}}, {"media": {f"{'x' * 300}.png": "x"}}, {"media": {f"screenshots/android/{'x' * 300}.png": str(self.icon)}}, {"texts": "x"}]
         for arguments in cases:
             with self.subTest(arguments):
                 self.assertTrue(use("update_app", repository="aiyu-ayaan/app", **arguments)[0])
