@@ -22,12 +22,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from pathlib import Path
 
 # Cloudflare and other proxies refuse a request above 100 MB.
 PIECE = 64 * 1024 * 1024
-KINDS = {".apk": "apk", ".appimage": "appimage", ".deb": "deb", ".exe": "exe"}
-PLATFORMS = {"android": {"apk"}, "linux": {"appimage", "deb"}, "windows": {"exe"}}
+KINDS = {".apk": "apk", ".appimage": "appimage", ".deb": "deb", ".exe": "exe", ".zip": "zip"}
+PLATFORMS = {"android": {"apk"}, "linux": {"appimage", "deb"}, "windows": {"exe"}, "chrome": {"zip"}}
 # https://semver.org, where 01 is no number and a pre-release has no empty part.
 NUMBER = r"(?:0|[1-9]\d*)"
 PART = rf"(?:{NUMBER}|\d*[A-Za-z-][0-9A-Za-z-]*)"
@@ -57,7 +58,7 @@ def read_folder(folder):
     # A web app has an address in place of files.
     files = info.setdefault("files", {})
     if not isinstance(files, dict) or not (files or info.get("web")) or set(files) - set(PLATFORMS):
-        raise Problem("store.toml needs [files] with android, linux or windows, or `web` with an address")
+        raise Problem("store.toml needs [files] with android, linux, windows or chrome, or `web` with an address")
     for platform, patterns in files.items():
         if not isinstance(patterns, list) or not patterns or not all(isinstance(p, str) for p in patterns):
             raise Problem(f"[files] {platform} must be a list of file name patterns")
@@ -186,6 +187,21 @@ def run(*command):
     return done.stdout
 
 
+def check_extension(path, version):
+    """Chrome loads the unpacked folder, so manifest.json must lie at the top of the zip."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            manifest = json.loads(archive.read("manifest.json").decode("utf-8-sig"))
+    except (zipfile.BadZipFile, KeyError, ValueError) as err:
+        raise Problem("the zip is no Chrome extension: it needs a readable manifest.json at the top") from err
+    if not isinstance(manifest, dict) or manifest.get("manifest_version") != 3:
+        raise Problem("Chrome only loads extensions with manifest_version 3")
+    # Chrome knows no pre-releases: 1.2.0-beta.1 is 1.2.0 there, or 1.2.0.1.
+    core = re.split(r"[-+]", version)[0]
+    if not re.fullmatch(rf"{re.escape(core)}(\.\d+)?", str(manifest.get("version"))):
+        raise Problem(f"manifest.json says version {manifest.get('version')}, but the release is {version}")
+
+
 def desktop_arch(name):
     return "aarch64" if re.search(r"aarch64|arm64", name, re.I) else "x86_64"
 
@@ -260,7 +276,7 @@ def upload_video(store, repository, link, private):
         return keep(store, target, sha256, Path(path).name)
 
 
-def inspect(app_id, platform, kind, asset, signature, store=None):
+def inspect(app_id, version, platform, kind, asset, signature, store=None):
     """What a release file is. With `store` the file is uploaded there."""
     with tempfile.TemporaryDirectory() as temp:
         target = Path(temp, "app" + Path(asset["name"]).suffix)
@@ -269,7 +285,7 @@ def inspect(app_id, platform, kind, asset, signature, store=None):
         sha256 = save(source, target)
         item = {
             "platform": platform,
-            "arch": desktop_arch(asset["name"]),
+            "arch": "universal" if kind == "zip" else desktop_arch(asset["name"]),
             "kind": kind,
             "url": asset["browser_download_url"],
             "size": target.stat().st_size,
@@ -282,6 +298,8 @@ def inspect(app_id, platform, kind, asset, signature, store=None):
                 raise Problem(f"{asset['name']} is {package}, but store.toml says {app_id}")
             item |= facts
             item["cert_sha256"] = parse_certificate(run(build_tool("apksigner"), "verify", "--print-certs", target))
+        if kind == "zip":
+            check_extension(target, version)
         if store:
             item["url"] = keep(store, target, sha256, asset["name"])
         if signature:
@@ -361,7 +379,7 @@ def main():
     artifacts = []
     for platform, kind, asset in pick_assets(info["files"], release["assets"]) if info["files"] else []:
         print(f"Inspecting {asset['name']}", flush=True)
-        artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig"), host))
+        artifacts.append(inspect(info["id"], tag.removeprefix("v"), platform, kind, asset, assets.get(asset["name"] + ".sig"), host))
     version, video = tag.removeprefix("v"), info.get("video")
     notes = written_notes(os.environ.get("FOLDER") or "store", version)
     if private:

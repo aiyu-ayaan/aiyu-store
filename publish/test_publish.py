@@ -1,6 +1,7 @@
 import struct
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import publish
@@ -100,6 +101,26 @@ class Files(unittest.TestCase):
     def test_processor_of_desktop_files(self):
         self.assertEqual(publish.desktop_arch("Unpack_0.0.1_arm64.deb"), "aarch64")
         self.assertEqual(publish.desktop_arch("Tasker-1.0.AppImage"), "x86_64")
+
+
+class Extension(unittest.TestCase):
+    def zip(self, name, text):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        path = Path(temp.name, "app.zip")
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(name, text)
+        return path
+
+    def test_needs_a_manifest_that_chrome_loads(self):
+        good = '{"manifest_version": 3, "version": "1.2.0"}'
+        publish.check_extension(self.zip("manifest.json", good), "1.2.0")
+        publish.check_extension(self.zip("manifest.json", good), "1.2.0-beta.1")
+        cases = [("app/manifest.json", good, "at the top"), ("manifest.json", "{", "at the top"),
+                 ("manifest.json", good.replace("3", "2", 1), "manifest_version 3"), ("manifest.json", good.replace("1.2.0", "1.1.0"), "says version 1.1.0")]
+        for name, text, message in cases:
+            with self.subTest(message), self.assertRaisesRegex(publish.Problem, message):
+                publish.check_extension(self.zip(name, text), "1.2.0")
 
 
 class History(unittest.TestCase):

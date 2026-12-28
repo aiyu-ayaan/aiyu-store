@@ -21,7 +21,7 @@ use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
 const MAX_FILE: u64 = 1024 * 1024 * 1024;
 /// Nothing that a browser would run as a page of the store.
-const KINDS: [&str; 6] = ["apk", "appimage", "deb", "exe", "mp4", "webm"];
+const KINDS: [&str; 7] = ["apk", "appimage", "deb", "exe", "zip", "mp4", "webm"];
 
 fn is_name(name: &str) -> bool {
     let fits = name.len() <= 200 && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b));

@@ -131,6 +131,7 @@ impl Manifest {
                 "apk" => a.platform == "android",
                 "appimage" | "deb" => a.platform == "linux",
                 "exe" => a.platform == "windows",
+                "zip" => a.platform == "chrome",
                 _ => false,
             };
             if !fits {

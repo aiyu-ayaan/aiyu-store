@@ -307,6 +307,19 @@ async fn a_web_app_needs_no_files() {
 }
 
 #[tokio::test]
+async fn a_chrome_extension_is_a_platform() {
+    let store = Store::new().await;
+    let mut m = manifest("1.0.0");
+    m["artifacts"] = json!([{ "platform": "linux", "arch": "universal", "kind": "zip", "size": 9, "sha256": "c".repeat(64),
+        "url": "https://github.com/aiyu/tasker/releases/download/v1.0.0/tasker.zip" }]);
+    assert_eq!(store.publish(&tasker(), &m).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    m["artifacts"][0]["platform"] = json!("chrome");
+    let (status, body) = store.publish(&tasker(), &m).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(store.get("/api/v1/catalog").await.1["apps"][0]["builds"][0]["platform"], "chrome");
+}
+
+#[tokio::test]
 async fn wrong_tokens_are_refused() {
     let store = Store::new().await;
     let with = |field: &str, value: Value| {
