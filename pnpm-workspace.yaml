@@ -1,3 +1,5 @@
 packages:
   - web
   - desktop
+minimumReleaseAgeExclude:
+  - '@fontsource-variable/mona-sans@6.0.1'

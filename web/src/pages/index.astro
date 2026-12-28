@@ -1,0 +1,20 @@
+---
+import '@fontsource-variable/mona-sans/standard.css';
+import '../styles/global.css';
+import App from '../components/App.svelte';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1d1e22" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Aiyu Store</title>
+    <meta name="description" content="All Aiyu apps in one place. Install them once and keep them up to date." />
+  </head>
+  <body>
+    <noscript>Aiyu Store needs JavaScript. The source of every app is on <a href="https://github.com/aiyu-ayaan">GitHub</a>.</noscript>
+    <App client:only="svelte" />
+  </body>
+</html>

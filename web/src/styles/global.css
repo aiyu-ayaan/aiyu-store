@@ -1,0 +1,88 @@
+/* A registered colour, so the light behind the page can fade from one app to the next. */
+@property --tint { syntax: '<color>'; inherits: true; initial-value: #8a8d99; }
+
+:root {
+  color-scheme: dark;
+  /* Neutral surfaces, shared with Learn. Strong colour belongs to the apps. */
+  --page: #1d1e22;
+  --panel: #282a30;
+  --raised: #34363e;
+  --line: #4b4e59;
+  --ink: #f4f4f2;
+  --soft: #bcbec8;
+  --focus: #8cbcff;
+  --good: #6fd69a;
+  --bad: #ffa198;
+  --radius: 18px;
+  --bar: 4.25rem;
+  --text: 'Mona Sans Variable', system-ui, sans-serif;
+  /* One rhythm for all motion. Leaving is faster than arriving. */
+  --spring: linear(0, 0.008 1.1%, 0.034 2.3%, 0.134 4.9%, 0.264 7.3%, 0.683 14.3%, 0.797 16.5%, 0.89 18.6%, 0.967 20.7%, 1.027 22.8%, 1.073 25%, 1.104 27.3%, 1.123 30.6%, 1.119 34.3%, 1.018 49.5%, 0.988 58.6%, 0.985 65.2%, 1 84.5%, 1);
+  --arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --leave: cubic-bezier(0.5, 0, 0.9, 0.4);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; scroll-padding-top: calc(var(--bar) + 1rem); transition: --tint 0.7s ease-out; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 1.0625rem/1.6 var(--text); min-height: 100dvh; }
+/* The light of the current app. */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(85rem 40rem at 50% -16rem, color-mix(in oklab, var(--tint) 38%, transparent), transparent 72%); }
+h1, h2, h3 { margin: 0; line-height: 1.12; text-wrap: balance; }
+h1, h2 { font-stretch: 116%; font-weight: 760; letter-spacing: -0.025em; }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1.06rem; font-weight: 660; }
+p { margin: 0; max-width: 68ch; text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 0.2em; text-decoration-color: var(--line); }
+a:hover { text-decoration-color: currentColor; }
+button, input { font: inherit; color: inherit; }
+button, a { touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+h1:focus { outline: none; }
+.soft { color: var(--soft); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wrap { width: 100%; max-width: 74rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2.5rem); }
+
+/* `--app` is the colour of the app a button belongs to. Lightened, so dark text is always readable on it. */
+.button {
+  --fill: color-mix(in oklab, var(--app, #fff) 42%, #fff);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  min-width: 6.5rem; min-height: 2.75rem; padding: 0.35rem 1.25rem; border: 0; border-radius: 99px;
+  background: var(--fill); color: #17181b; font-weight: 660; text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: scale 0.5s var(--spring), background-color 0.2s;
+}
+.button:focus-visible { border-radius: 99px; }
+.button:hover { background: #fff; }
+.button:active { scale: 0.94; transition-duration: 0.1s; }
+.button.quiet { background: var(--raised); color: var(--ink); }
+.button.quiet:hover { background: var(--line); }
+.button:disabled { opacity: 0.45; cursor: default; }
+.button.big { min-height: 3.25rem; padding-inline: 1.9rem; font-size: 1.12rem; }
+
+.label { padding: 0.05rem 0.5rem; border-radius: 6px; background: var(--raised); color: var(--soft); font-size: 0.8rem; font-weight: 600; }
+
+/* Text written by people, cleaned by the server. */
+.prose { display: grid; gap: 0.9rem; overflow-wrap: anywhere; }
+.prose > * { margin: 0; max-width: 68ch; }
+.prose :is(h1, h2, h3) { font-size: 1.12rem; font-stretch: 100%; letter-spacing: 0; margin-top: 0.5rem; }
+.prose :is(ul, ol) { padding-left: 1.3rem; }
+.prose li::marker { color: var(--soft); }
+.prose pre { overflow-x: auto; padding: 0.8rem 1rem; border-radius: 10px; background: #15161a; }
+.prose img { max-width: 100%; height: auto; }
+
+@keyframes rise { from { opacity: 0; translate: 0 18px; } }
+@keyframes pop { 40% { scale: 1.14; } }
+
+/* Between views the bar stays, the icon travels, and the rest slides in the direction of the way. */
+.bar { view-transition-name: bar; }
+::view-transition-group(*) { animation-duration: 0.52s; animation-timing-function: var(--arrive); }
+::view-transition-group(bar) { z-index: 5; }
+::view-transition-group(app-icon) { z-index: 4; }
+::view-transition-old(root) { animation: view-out 0.14s var(--leave) both; }
+::view-transition-new(root) { animation: view-in 0.5s 0.06s var(--arrive) both; }
+[data-direction='back'] { --way: -1; }
+@keyframes view-out { to { opacity: 0; translate: calc(var(--way, 1) * -28px) 0; } }
+@keyframes view-in { from { opacity: 0; translate: calc(var(--way, 1) * 44px) 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

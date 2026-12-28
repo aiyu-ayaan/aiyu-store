@@ -6,9 +6,10 @@
   "type": "module",
   "scripts": {
     "server": "GITHUB_OWNER_ID=76834976 STORE_REPOSITORY_ID=1 STORE_URL=http://127.0.0.1:8090 STORE_JWKS_URL=http://127.0.0.1:8091/jwks cargo run --manifest-path server/Cargo.toml",
+    "web": "pnpm --filter @aiyu-store/web dev",
     "server:test": "cargo test --manifest-path server/Cargo.toml",
     "action:test": "python3 -m unittest discover -s publish -p \"test_*.py\"",
-    "test": "pnpm server:test && pnpm action:test"
+    "test": "pnpm server:test && pnpm action:test && pnpm --filter @aiyu-store/web test"
   },
   "packageManager": "pnpm@12.4.2"
 }
