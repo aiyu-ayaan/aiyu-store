@@ -9,6 +9,7 @@
     <string name="tab_apps">Apps</string>
     <string name="tab_search">Search</string>
     <string name="tab_library">Library</string>
+    <string name="tab_my">My</string>
     <string name="search_hint">Search apps</string>
     <string name="search_clear">Clear the search</string>
     <string name="search_none">No app matches “%1$s”.</string>

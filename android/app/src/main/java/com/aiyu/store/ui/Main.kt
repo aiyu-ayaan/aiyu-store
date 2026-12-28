@@ -1,6 +1,5 @@
 package com.aiyu.store.ui
 
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateContentSize
@@ -47,7 +46,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
@@ -56,7 +55,6 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -125,8 +123,8 @@ const val WAITING = "waiting"
 
 private const val APPS = 0
 private const val SEARCH = 1
-const val UPDATES = 2
-private const val LIBRARY = 3
+private const val LIBRARY = 2
+const val MY = 3
 
 /** The newest first, everywhere. */
 fun inOrder(apps: List<App>) = apps.sortedByDescending { it.updatedAt }
@@ -146,8 +144,8 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
         listOf(
             NavTab(R.string.tab_apps, Icons.Outlined.Apps, Icons.Rounded.Apps),
             NavTab(R.string.tab_search, Icons.Outlined.Search, Icons.Rounded.Search),
-            NavTab(R.string.channel_updates, Icons.Outlined.SystemUpdate, Icons.Rounded.SystemUpdate, count),
             NavTab(R.string.tab_library, Icons.Outlined.Widgets, Icons.Rounded.Widgets),
+            NavTab(R.string.tab_my, Icons.Outlined.Person, Icons.Rounded.Person, count),
         )
     }
     val threshold = with(LocalDensity.current) { 8.dp.toPx() }
@@ -175,7 +173,7 @@ fun MainScreen(store: Store, tab: MutableIntState, onOpen: (String, String) -> U
                         when (shown) {
                             APPS -> Home(store, ordered.filter { it.forAndroid }, ordered.filter { !it.forAndroid }, columns, bottom, this, { tab.intValue = SEARCH }, onOpen)
                             SEARCH -> Search(store, ordered, columns, bottom, this, onOpen)
-                            UPDATES -> Updates(store, own, updates, installed.keys.any { it != store.self }, columns, bottom, onOpen)
+                            MY -> My(store, own, updates, installed.keys.any { it != store.self }, columns, bottom, onOpen)
                             else -> Library(store, ordered.filter { it.id in installed }, columns, bottom, { tab.intValue = APPS }, onOpen)
                         }
                     }
@@ -233,14 +231,9 @@ private fun Home(store: Store, apps: List<App>, others: List<App>, columns: Int,
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = remember(apps, category) { apps.filter { category == null || it.category == category } }
     val scope = rememberCoroutineScope()
-    var about by rememberSaveable { mutableStateOf(false) }
-    if (about) MakerSheet { about = false }
     Page(store, columns, bottom) {
         full("title") {
-            Row(Modifier.padding(4.dp, 12.dp, 0.dp, 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.app_name), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.displaySmall)
-                FilledTonalIconButton({ about = true }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Person, stringResource(R.string.maker)) }
-            }
+            Text(stringResource(R.string.app_name), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall)
         }
         full("search") {
             Surface(onSearch, Modifier.fillMaxWidth().height(56.dp).sharedSurface("search", CircleShape, scene), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {

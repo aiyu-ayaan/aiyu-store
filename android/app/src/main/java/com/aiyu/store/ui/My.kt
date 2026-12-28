@@ -119,9 +119,9 @@ fun OwnOffer(store: Store, onUpdate: () -> Unit) {
     )
 }
 
-/** Everything about new versions: of the store itself, and of the installed apps. */
+/** The last tab: the maker, and new versions of the store and of the installed apps. */
 @Composable
-fun Updates(store: Store, own: View?, updates: List<App>, any: Boolean, columns: Int, bottom: Dp, onOpen: (String, String) -> Unit) {
+fun My(store: Store, own: View?, updates: List<App>, any: Boolean, columns: Int, bottom: Dp, onOpen: (String, String) -> Unit) {
     val jobs by store.jobs.collectAsStateWithLifecycle()
     val installed by store.installed.collectAsStateWithLifecycle()
     val channels by store.channels.collectAsStateWithLifecycle()
@@ -129,8 +129,12 @@ fun Updates(store: Store, own: View?, updates: List<App>, any: Boolean, columns:
     val open = updates.filter { it.id !in jobs }
     val shown = own?.build?.version ?: store.version.version
     val notes = if (own == null) "" else rememberNotes(store, shown)
+    var about by rememberSaveable { mutableStateOf(false) }
+    if (about) MakerSheet { about = false }
     Page(store, columns, bottom) {
-        full("title") { Text(stringResource(R.string.channel_updates), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
+        full("title") { Text(stringResource(R.string.tab_my), Modifier.padding(4.dp, 12.dp, 4.dp, 16.dp).semantics { heading() }, style = MaterialTheme.typography.displaySmall) }
+        full("maker") { MakerRow { about = true } }
+        full("updates") { Title(stringResource(R.string.channel_updates)) }
         full("own") { OwnCard(store, own) }
         full("apps") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
