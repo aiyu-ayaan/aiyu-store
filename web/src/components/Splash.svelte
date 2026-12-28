@@ -21,6 +21,6 @@
   .mark :global(.arrow) { animation: arrow-rise 380ms cubic-bezier(0.2, 0, 0, 1) backwards, nudge 360ms 400ms ease-in-out; }
   .mark :global(.tile) { animation: tile-pop 320ms 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
   @keyframes arrow-rise { from { opacity: 0; transform: translateY(70px) scaleY(0.6); } 32% { opacity: 1; } }
-  @keyframes nudge { 36% { transform: translateY(-14px); } }
+  @keyframes nudge { 36% { transform: translateY(-24px); } }
   @keyframes tile-pop { from { transform: scale(0); } }
 </style>
