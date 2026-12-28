@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window">#FFFBFCF8</color>
+    <color name="mark">#FF1D1E22</color>
     <color name="launcher">#1D1E22</color>
     <style name="Theme.Store" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
+    </style>
+    <!-- Before Android 12 the system cannot animate the mark and shows it standing still. -->
+    <style name="Theme.Store.Start" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/window</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_still</item>
+        <item name="postSplashScreenTheme">@style/Theme.Store</item>
     </style>
 </resources>

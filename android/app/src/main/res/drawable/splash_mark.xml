@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The arrow rises, the app pops into place under it and nudges it up once: 760 ms, as in themes.xml of values-v31
+     and in Splash.svelte. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <group android:translateX="24.56" android:translateY="24.56" android:scaleX="0.23" android:scaleY="0.23">
+                <group android:name="arrow" android:pivotX="128" android:pivotY="220" android:translateY="70" android:scaleY="0.6">
+                    <path android:name="arrow_fill" android:fillAlpha="0" android:fillColor="@color/mark" android:pathData="M103.13 41.74A14 14 0 0 1 115.65 34L140.35 34A14 14 0 0 1 152.87 41.74L231.87 199.74A14 14 0 0 1 219.35 220L199.65 220A14 14 0 0 1 187.13 212.26L135.16 108.31A8 8 0 0 0 120.84 108.31L68.87 212.26A14 14 0 0 1 56.35 220L36.65 220A14 14 0 0 1 24.13 199.74Z" />
+                </group>
+                <group android:name="tile" android:pivotX="128" android:pivotY="220" android:scaleX="0" android:scaleY="0">
+                    <path android:fillColor="#E65A0A" android:pathData="M102 181A13 13 0 0 1 115 168L141 168A13 13 0 0 1 154 181L154 207A13 13 0 0 1 141 220L115 220A13 13 0 0 1 102 207Z" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="arrow">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:duration="380" android:interpolator="@interpolator/splash_rise" android:propertyName="translateY" android:startOffset="0" android:valueFrom="70" android:valueTo="0" />
+                <objectAnimator android:duration="380" android:interpolator="@interpolator/splash_rise" android:propertyName="scaleY" android:startOffset="0" android:valueFrom="0.6" android:valueTo="1" />
+                <objectAnimator android:duration="130" android:interpolator="@android:interpolator/decelerate_quad" android:propertyName="translateY" android:startOffset="400" android:valueFrom="0" android:valueTo="-14" />
+                <objectAnimator android:duration="230" android:interpolator="@android:interpolator/fast_out_slow_in" android:propertyName="translateY" android:startOffset="530" android:valueFrom="-14" android:valueTo="0" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="arrow_fill">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:duration="120" android:interpolator="@android:interpolator/linear" android:propertyName="fillAlpha" android:startOffset="0" android:valueFrom="0" android:valueTo="1" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="tile">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:duration="320" android:interpolator="@interpolator/splash_pop" android:propertyName="scaleX" android:startOffset="320" android:valueFrom="0" android:valueTo="1" />
+                <objectAnimator android:duration="320" android:interpolator="@interpolator/splash_pop" android:propertyName="scaleY" android:startOffset="320" android:valueFrom="0" android:valueTo="1" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

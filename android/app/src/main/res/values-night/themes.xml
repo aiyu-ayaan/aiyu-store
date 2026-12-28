@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="mark">#FFF4F4F2</color>
     <color name="window">#FF111412</color>
     <style name="Theme.Store" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
