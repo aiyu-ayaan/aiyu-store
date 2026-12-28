@@ -6,3 +6,7 @@ export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { 
 export const category = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1).replaceAll('-', ' ');
 
 export const platformName: Record<string, string> = { android: 'Android', linux: 'Linux', windows: 'Windows' };
+
+/** `Linux, Windows, Web` */
+export const runsOn = (app: { web?: string | null; builds: { platform: string }[] }) =>
+  [...new Set(app.builds.map((b) => platformName[b.platform])), ...(app.web ? ['Web'] : [])].join(', ');

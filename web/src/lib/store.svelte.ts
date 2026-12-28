@@ -2,7 +2,7 @@ import { catalog, keptCatalog, type App } from './api.ts';
 import { connect, type Native, type Progress } from './native.ts';
 import { compareVersions, latest, pickArtifact, pickBuild, type Channel } from './pick.ts';
 
-export type Status = 'showcase' | 'unavailable' | 'install' | 'update' | 'open' | 'busy';
+export type Status = 'showcase' | 'web' | 'unavailable' | 'install' | 'update' | 'open' | 'busy';
 
 export interface Job {
   phase: 'waiting' | Progress['phase'];
@@ -88,12 +88,17 @@ class Store {
     return !!have && !!build && !!this.artifact(app) && compareVersions(build.version, have) > 0;
   }
 
+  /** Made for this computer. In a browser there is no device, so everything belongs. */
+  fits(app: App) {
+    return !this.native || !!this.installed[app.id] || app.builds.some((b) => b.platform === this.native?.platform);
+  }
+
   status(app: App): Status {
-    if (!this.native) return 'showcase';
+    if (!this.native) return app.web && !app.builds.length ? 'web' : 'showcase';
     if (this.jobs[app.id]) return 'busy';
     if (this.isOutdated(app)) return 'update';
     if (this.installed[app.id]) return 'open';
-    return this.artifact(app) ? 'install' : 'unavailable';
+    return this.artifact(app) ? 'install' : app.web ? 'web' : 'unavailable';
   }
 
   follow(id: string, channel: Channel) {

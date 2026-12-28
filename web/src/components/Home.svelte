@@ -12,14 +12,13 @@
   const categories = $derived([...new Set(store.apps.map((app) => app.category))].sort());
   const words = $derived(store.query.toLowerCase().split(/\s+/).filter(Boolean));
   const found = $derived(
-    store.apps
-      .filter((app) => {
-        const text = `${app.name} ${app.tagline} ${app.category}`.toLowerCase();
-        return (!store.category || app.category === store.category) && words.every((word) => text.includes(word));
-      })
-      // What this device cannot run comes last.
-      .toSorted((a, b) => Number(store.status(a) === 'unavailable') - Number(store.status(b) === 'unavailable')),
+    store.apps.filter((app) => {
+      const text = `${app.name} ${app.tagline} ${app.category}`.toLowerCase();
+      return (!store.category || app.category === store.category) && words.every((word) => text.includes(word));
+    }),
   );
+  const here = $derived(found.filter((app) => store.fits(app)));
+  const elsewhere = $derived(found.filter((app) => !store.fits(app)));
   const recent = $derived(store.apps.length >= MANY && !words.length && !store.category ? store.apps.toSorted((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 4) : []);
   // Rows change places in a short list. In a long one the browser would measure every row on each key.
   const duration = () => (stillness() || store.apps.length > 60 ? 0 : 380);
@@ -68,8 +67,15 @@
         <h2>All apps</h2>
       {/if}
       <div class="grid">
-        {#each found as app, i (app.id)}<div animate:flip={{ duration }}><AppRow {app} index={i} /></div>{/each}
+        {#each here as app, i (app.id)}<div animate:flip={{ duration }}><AppRow {app} index={i} /></div>{/each}
       </div>
+      {#if elsewhere.length}
+        <h2>Also by Aiyu</h2>
+        <p class="soft lead">Apps for other devices and for the browser.</p>
+        <div class="grid">
+          {#each elsewhere as app, i (app.id)}<div animate:flip={{ duration }}><AppRow {app} index={i} /></div>{/each}
+        </div>
+      {/if}
       <p class="sr" role="status">{words.length || store.category ? `${found.length} apps found` : ''}</p>
       {#if !found.length}
         <div class="empty">
@@ -84,6 +90,7 @@
 <style>
   .top { padding-top: 1.5rem; }
   h2 { margin: 2rem 0 0.6rem 0.9rem; }
+  .lead { margin: -0.3rem 0 0.8rem 0.9rem; }
   .note { margin: 0 0 1rem 0.9rem; color: var(--soft); }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.25rem; margin: 0 0.9rem 1.2rem; }
   .search { display: flex; align-items: center; gap: 0.6rem; flex: 1 1 16rem; max-width: 24rem; min-height: 2.9rem; padding-inline: 1rem; border-radius: 99px; background: var(--panel); color: var(--soft); }

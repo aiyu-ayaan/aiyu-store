@@ -8,6 +8,8 @@ export interface App {
   icon: string | null;
   /** The strongest colour of the icon; the window takes it on. */
   color: string | null;
+  /** Where the app runs in a browser. */
+  web: string | null;
   updated_at: string;
   builds: Build[];
 }

@@ -22,8 +22,10 @@
     <button class={['button', { big }]} onclick={() => store.install(app)}>{status === 'install' ? 'Install' : 'Update'}<span class="sr"> {app.name}</span></button>
   {:else if status === 'open'}
     <button class={['button quiet', { big }]} onclick={() => store.launch(app)}>Open<span class="sr"> {app.name}</span></button>
+  {:else if status === 'web'}
+    <a class={['button quiet', { big }]} href={app.web} target="_blank" rel="noreferrer">Open<span class="sr"> {app.name}</span><span class="sr"> in the browser</span><Icon name="out" /></a>
   {:else if status === 'unavailable'}
-    <span class="soft">Not for this device</span>
+    {#if big || store.fits(app)}<span class="soft">Not for this device</span>{/if}
   {:else}
     <a class={['button', { big }]} href="/get" onclick={link}>Get Aiyu Store</a>
   {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { appPage, media, type AppPage } from '../lib/api.ts';
-  import { category, day, platformName, size } from '../lib/format.ts';
+  import { category, day, runsOn, size } from '../lib/format.ts';
   import type { Channel } from '../lib/pick.ts';
   import { link } from '../lib/router.svelte.ts';
   import { store } from '../lib/store.svelte.ts';
@@ -58,7 +58,7 @@
       {/if}
       {#if store.installed[id] && store.installed[id] !== build?.version}<div><dt>Installed</dt><dd>{store.installed[id]}</dd></div>{/if}
       {#if file}<div><dt>Download</dt><dd>{size(file.size)}</dd></div>{/if}
-      <div><dt>Runs on</dt><dd>{[...new Set(app.builds.map((b) => platformName[b.platform]))].join(', ')}</dd></div>
+      <div><dt>Runs on</dt><dd>{runsOn(app)}</dd></div>
       <div><dt>Category</dt><dd>{category(app.category)}</dd></div>
     </dl>
   {/if}
@@ -91,6 +91,7 @@
             {/each}
           </fieldset>
         {/if}
+        {#if app?.web && store.status(app) !== 'web'}<a class="source" href={app.web} target="_blank" rel="noreferrer">Open in the browser<Icon name="out" /></a>{/if}
         <a class="source" href={`https://github.com/${page.repository}`} target="_blank" rel="noreferrer">Source on GitHub<Icon name="out" /></a>
         {#if app && store.installed[id] && !store.jobs[id]}
           {#if removing}

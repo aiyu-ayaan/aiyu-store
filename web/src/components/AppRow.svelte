@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { App } from '../lib/api.ts';
-  import { platformName } from '../lib/format.ts';
+  import { runsOn } from '../lib/format.ts';
   import { link } from '../lib/router.svelte.ts';
   import { store } from '../lib/store.svelte.ts';
   import ActionButton from './ActionButton.svelte';
@@ -8,7 +8,6 @@
 
   let { app, index = 0, place = 'list' }: { app: App; index?: number; place?: string } = $props();
   const build = $derived(store.build(app));
-  const platforms = $derived([...new Set(app.builds.map((b) => platformName[b.platform]))].join(', '));
 </script>
 
 <article class="row" style:--app={app.color} style:--i={Math.min(index, 12)}>
@@ -16,7 +15,7 @@
   <div class="text">
     <h3><a href={`/apps/${app.id}`} onclick={(event) => link(event, place)}>{app.name}</a>{#if build && build.channel !== 'stable'}<span class="label">{build.channel}</span>{/if}</h3>
     <p class="soft">{app.tagline}</p>
-    {#if !store.native}<p class="platforms">{platforms}</p>{/if}
+    {#if !store.native || !store.fits(app)}<p class="platforms">{runsOn(app)}</p>{/if}
   </div>
   {#if store.native}<div class="act"><ActionButton {app} /></div>{/if}
 </article>

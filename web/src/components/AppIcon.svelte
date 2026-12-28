@@ -26,6 +26,8 @@
 <style>
   .icon { position: relative; display: block; flex: none; width: var(--size); aspect-ratio: 1; }
   img, .letter { display: block; width: 100%; height: 100%; border-radius: 23%; transition: scale 0.6s var(--spring); }
+  /* An edge for icons as dark as the page. */
+  img { outline: 1px solid rgb(255 255 255 / 0.13); outline-offset: -1px; }
   .letter { display: grid; place-items: center; background: var(--raised); font-size: calc(var(--size) / 2); font-weight: 760; }
   .busy :is(img, .letter) { scale: 0.74; }
   svg { position: absolute; inset: 0; fill: none; stroke: var(--raised); stroke-width: 5; animation: ring-in 0.4s var(--arrive); }
