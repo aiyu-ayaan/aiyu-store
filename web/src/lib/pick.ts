@@ -5,7 +5,7 @@ export type Channel = 'stable' | 'beta' | 'alpha';
 export interface Artifact {
   platform: string;
   arch: string;
-  kind: 'apk' | 'appimage' | 'deb' | 'exe';
+  kind: 'apk' | 'appimage' | 'deb' | 'exe' | 'zip';
   url: string;
   size: number;
   sha256: string;

@@ -199,9 +199,9 @@ fn main() {
                 // The page draws the bar of the window.
                 .decorations(false)
                 .background_color(tauri::window::Color(0x1d, 0x1e, 0x22, 0xff))
-                // Links to GitHub and to web apps belong to the browser.
+                // Links to GitHub, to web apps and to Chrome extensions belong to the browser.
                 .on_new_window(|url, _| {
-                    if url.scheme() == "https" {
+                    if url.scheme() == "https" || url.as_str().starts_with(&format!("{STORE}/")) {
                         let mut browser = linux::host("xdg-open");
                         browser.arg(url.as_str());
                         let _ = linux::detach(browser);

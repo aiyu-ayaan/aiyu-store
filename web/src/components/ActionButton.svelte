@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { App } from '../lib/api.ts';
+  import { media, type App } from '../lib/api.ts';
   import { link } from '../lib/router.svelte.ts';
   import { store } from '../lib/store.svelte.ts';
   import Icon from './Icon.svelte';
@@ -24,6 +24,8 @@
     <button class={['button quiet', { big }]} onclick={() => store.launch(app)}>Open<span class="sr"> {app.name}</span></button>
   {:else if status === 'web'}
     <a class={['button quiet', { big }]} href={app.web} target="_blank" rel="noreferrer">Open<span class="sr"> {app.name}</span><span class="sr"> in the browser</span><Icon name="out" /></a>
+  {:else if status === 'extension'}
+    <a class={['button', { big }]} href={media(store.extension(app)?.url ?? '')} target="_blank" rel="noreferrer">Download<span class="sr"> {app.name} for Chrome</span></a>
   {:else if status === 'unavailable'}
     {#if big || store.fits(app)}<span class="soft">Not for this device</span>{/if}
   {:else}

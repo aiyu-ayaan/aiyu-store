@@ -2,7 +2,7 @@ import { catalog, keptCatalog, type App } from './api.ts';
 import { connect, type Installed, type Native, type Progress } from './native.ts';
 import { compareVersions, latest, pickArtifact, pickBuild, type Channel } from './pick.ts';
 
-export type Status = 'showcase' | 'web' | 'unavailable' | 'install' | 'update' | 'open' | 'busy';
+export type Status = 'showcase' | 'web' | 'extension' | 'unavailable' | 'install' | 'update' | 'open' | 'busy';
 
 export interface Job {
   phase: 'waiting' | Progress['phase'];
@@ -93,6 +93,11 @@ class Store {
     return this.native && build ? pickArtifact(build, this.native.arch) : undefined;
   }
 
+  /** The zip of a Chrome extension. Chrome itself has to load it, the store cannot. */
+  extension(app: App) {
+    return pickBuild(app.builds, 'chrome', this.channels[app.id])?.artifacts[0];
+  }
+
   private isOutdated(app: App) {
     const have = this.installed[app.id]?.version;
     const build = this.build(app);
@@ -101,15 +106,18 @@ class Store {
 
   /** Made for this computer. In a browser there is no device, so everything belongs. */
   fits(app: App) {
-    return !this.native || !!this.installed[app.id] || app.builds.some((b) => b.platform === this.native?.platform);
+    return !this.native || !!this.installed[app.id] || app.builds.some((b) => b.platform === this.native?.platform || b.platform === 'chrome');
   }
 
   status(app: App): Status {
-    if (!this.native) return app.web && !app.builds.length ? 'web' : 'showcase';
+    if (!this.native) {
+      if (app.builds.length) return app.builds.every((b) => b.platform === 'chrome') ? 'extension' : 'showcase';
+      return app.web ? 'web' : 'showcase';
+    }
     if (this.jobs[app.id]) return 'busy';
     if (this.isOutdated(app)) return 'update';
     if (this.installed[app.id]) return 'open';
-    return this.artifact(app) ? 'install' : app.web ? 'web' : 'unavailable';
+    return this.artifact(app) ? 'install' : app.web ? 'web' : this.extension(app) ? 'extension' : 'unavailable';
   }
 
   follow(id: string, channel: Channel) {
