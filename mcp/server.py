@@ -74,9 +74,11 @@ def check_app(config, repository, tag, id=None):
         raise Problem(f"only repositories of {owner} can publish")
     with tempfile.TemporaryDirectory() as temp:
         # Only the store folder, as it is on the default branch: the workflow takes that one too.
-        run("git", "clone", "--quiet", "--depth=1", "--filter=blob:none", "--sparse", "-c", "credential.https://github.com.helper=!gh auth git-credential",
+        run("git", "clone", "--quiet", "--depth=1", "--filter=blob:none", "--no-checkout", "-c", "credential.https://github.com.helper=!gh auth git-credential",
             f"https://github.com/{repository}.git", temp)
-        run("git", "-C", temp, "sparse-checkout", "set", "store")
+        # Not the cone mode, which also loads every file at the root.
+        run("git", "-C", temp, "sparse-checkout", "set", "--no-cone", "/store/")
+        run("git", "-C", temp, "checkout", "--quiet")
         folder = Path(temp, "store")
         if not (folder / "store.toml").is_file():
             folder = ROOT / "apps" / (id or "")
@@ -121,7 +123,7 @@ TOOLS = {t["about"]["name"]: t for t in (
 
 
 def call(config, name, arguments):
-    if name not in TOOLS:
+    if not isinstance(name, str) or name not in TOOLS:
         raise Problem(f"there is no tool {name}")
     schema = TOOLS[name]["about"]["inputSchema"]
     if not isinstance(arguments, dict) or set(arguments) - set(schema["properties"]):

@@ -83,6 +83,7 @@ class Tools(unittest.TestCase):
 
     def test_refuses_unknown_tools_and_arguments(self):
         self.assertTrue(use("nothing")[0])
+        self.assertTrue(use(["publishing_guidelines"])[0])
         self.assertTrue(use("publishing_guidelines", x="1")[0])
 
     def test_publishes_only_what_passed_the_check(self):
