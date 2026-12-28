@@ -19,3 +19,6 @@ keystore.properties
 # Tools
 .codegraph/
 .ruff_cache/
+
+# Desktop
+/desktop/src-tauri/gen/

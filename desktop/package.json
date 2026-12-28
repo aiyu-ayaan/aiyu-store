@@ -1,0 +1,16 @@
+{
+  "name": "@aiyu-store/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "frontend": "PUBLIC_STORE_URL=${PUBLIC_STORE_URL:-https://store.aiyu.co.in} pnpm --filter @aiyu-store/web exec astro build --outDir ../desktop/dist",
+    "build": "tauri build",
+    "preview": "PUBLIC_STORE_URL=http://127.0.0.1:8090 tauri build --no-bundle && src-tauri/target/release/aiyu-store",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

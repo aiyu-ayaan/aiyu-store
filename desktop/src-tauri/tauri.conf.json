@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Aiyu Store",
+  "version": "../../package.json",
+  "identifier": "com.aiyu.store",
+  "build": {
+    "beforeDevCommand": "pnpm --filter @aiyu-store/web dev",
+    "devUrl": "http://localhost:4330",
+    "beforeBuildCommand": "pnpm run frontend",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https: http://127.0.0.1:8090; media-src https:; connect-src ipc: http://ipc.localhost https://store.aiyu.co.in http://127.0.0.1:8090",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage"],
+    "category": "Utility",
+    "shortDescription": "Installs and updates every Aiyu app",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"]
+  }
+}

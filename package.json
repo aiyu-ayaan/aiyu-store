@@ -8,6 +8,8 @@
   "scripts": {
     "server": "GITHUB_OWNER_ID=76834976 STORE_REPOSITORY_ID=1 STORE_URL=http://127.0.0.1:8090 STORE_WEB_DIR=web/dist STORE_JWKS_URL=http://127.0.0.1:8091/jwks cargo run --manifest-path server/Cargo.toml",
     "web": "pnpm --filter @aiyu-store/web dev",
+    "desktop": "pnpm --filter @aiyu-store/desktop preview",
+    "desktop:test": "pnpm --filter @aiyu-store/desktop test",
     "server:test": "cargo test --manifest-path server/Cargo.toml",
     "android": "cd android && ./gradlew installPreview",
     "android:test": "cd android && ./gradlew testDebugUnitTest",
