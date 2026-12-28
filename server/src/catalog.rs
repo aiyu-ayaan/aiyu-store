@@ -71,6 +71,7 @@ struct MediaRow {
     sha256: String,
     width: i64,
     height: i64,
+    color: Option<String>,
 }
 
 fn media_url(sha256: &str) -> String {
@@ -118,8 +119,8 @@ async fn build(state: &AppState) -> anyhow::Result<Bytes> {
     let apps: Vec<AppRow> = sqlx::query_as("SELECT * FROM apps WHERE listed = 1 ORDER BY name COLLATE NOCASE").fetch_all(&state.db).await?;
     let releases: Vec<ReleaseRow> = sqlx::query_as("SELECT id, app_id, version, channel, '' AS notes, published_at FROM releases").fetch_all(&state.db).await?;
     let files = by_release(sqlx::query_as("SELECT * FROM artifacts ORDER BY id").fetch_all(&state.db).await?);
-    let icons: HashMap<String, String> =
-        sqlx::query_as("SELECT app_id, sha256 FROM media WHERE kind = 'icon'").fetch_all(&state.db).await?.into_iter().collect();
+    let icons: Vec<MediaRow> = sqlx::query_as("SELECT * FROM media WHERE kind = 'icon'").fetch_all(&state.db).await?;
+    let icons: HashMap<&str, &MediaRow> = icons.iter().map(|m| (m.app_id.as_str(), m)).collect();
     let mut of_app: HashMap<&str, Vec<&ReleaseRow>> = HashMap::new();
     for release in &releases {
         of_app.entry(&release.app_id).or_default().push(release);
@@ -127,12 +128,14 @@ async fn build(state: &AppState) -> anyhow::Result<Bytes> {
     let apps: Vec<Value> = apps
         .iter()
         .map(|app| {
+            let icon = icons.get(app.id.as_str());
             json!({
                 "id": app.id,
                 "name": app.name,
                 "tagline": app.tagline,
                 "category": app.category,
-                "icon": icons.get(&app.id).map(|sha| media_url(sha)),
+                "icon": icon.map(|m| media_url(&m.sha256)),
+                "color": icon.and_then(|m| m.color.as_deref()),
                 "updated_at": app.updated_at,
                 "builds": builds(of_app.get(app.id.as_str()).map(Vec::as_slice).unwrap_or_default(), &files),
             })
@@ -182,7 +185,7 @@ pub async fn app(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> 
             .await?,
     );
     let media: Vec<MediaRow> = sqlx::query_as("SELECT * FROM media WHERE app_id = ? ORDER BY position").bind(&id).fetch_all(&state.db).await?;
-    debug_assert!(media.iter().all(|m| m.app_id == id));
+    let icon = media.iter().find(|m| m.kind == "icon");
     Ok(Json(json!({
         "id": app.id,
         "name": app.name,
@@ -193,7 +196,8 @@ pub async fn app(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> 
         "description": app.description,
         "description_html": html(&app.description),
         "updated_at": app.updated_at,
-        "icon": media.iter().find(|m| m.kind == "icon").map(|m| media_url(&m.sha256)),
+        "icon": icon.map(|m| media_url(&m.sha256)),
+        "color": icon.and_then(|m| m.color.as_deref()),
         "screenshots": media.iter().filter(|m| m.kind == "screenshot").map(|m| json!({
             "platform": m.platform, "url": media_url(&m.sha256), "width": m.width, "height": m.height,
         })).collect::<Vec<_>>(),

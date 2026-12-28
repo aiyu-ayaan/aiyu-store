@@ -5,7 +5,7 @@ use std::{path::Path, time::Duration};
 pub type Db = sqlx::SqlitePool;
 
 /// Applied in order; `PRAGMA user_version` counts the ones a database has. Never edit a released file.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_icon_color.sql")];
 
 pub async fn open(path: &Path) -> anyhow::Result<Db> {
     let options = SqliteConnectOptions::new()

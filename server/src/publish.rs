@@ -196,7 +196,7 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
         }
         sqlx::query("DELETE FROM media WHERE app_id = ?").bind(&manifest.id).execute(&mut *tx).await?;
         for (position, (kind, platform, image)) in images.iter().enumerate() {
-            sqlx::query("INSERT INTO media (app_id, kind, platform, position, sha256, width, height) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            sqlx::query("INSERT INTO media (app_id, kind, platform, position, sha256, width, height, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
                 .bind(&manifest.id)
                 .bind(kind)
                 .bind(platform)
@@ -204,6 +204,7 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
                 .bind(&image.sha256)
                 .bind(image.width)
                 .bind(image.height)
+                .bind(&image.color)
                 .execute(&mut *tx)
                 .await?;
         }

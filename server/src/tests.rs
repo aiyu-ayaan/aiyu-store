@@ -169,6 +169,7 @@ async fn a_publish_shows_in_the_catalog() {
     let (_, catalog) = store.get("/api/v1/catalog").await;
     let app = &catalog["apps"][0];
     assert_eq!(app["name"], "Tasker");
+    assert_eq!(app["color"], "#5a78fa");
     assert_eq!(app["builds"][0]["platform"], "android");
     assert_eq!(app["builds"][0]["channel"], "alpha");
     assert_eq!(app["builds"][0]["artifacts"][0]["version_code"], 6);
