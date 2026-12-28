@@ -1,0 +1,10 @@
+id = "com.aiyu.store"
+name = "Aiyu Store"
+tagline = "Installs and updates every Aiyu app"
+category = "tools"
+website = "https://github.com/aiyu-ayaan/aiyu-store"
+web = "https://store.aiyu.co.in/"
+
+[files]
+android = ["Aiyu-Store-*.apk"]
+linux = ["Aiyu-Store-*.AppImage"]
