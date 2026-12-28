@@ -48,6 +48,7 @@ fn base64(data: &[u8]) -> String {
 
 struct Store {
     app: Router,
+    state: std::sync::Arc<AppState>,
     dir: PathBuf,
 }
 
@@ -76,7 +77,7 @@ impl Store {
         let public = KEYS[0].public_key();
         let key = DecodingKey::from_rsa_raw_components(public.modulus().big_endian_without_leading_zero(), public.exponent().big_endian_without_leading_zero());
         state.keys.insert("github", key).await;
-        Self { app: router(state), dir }
+        Self { app: router(state.clone()), state, dir }
     }
 
     async fn send(&self, request: Request<Body>) -> (StatusCode, header::HeaderMap, Vec<u8>) {
@@ -255,6 +256,42 @@ async fn a_private_repository_stays_private() {
     let part = Request::get(format!("/files/{sha256}/a.apk")).header(header::RANGE, "bytes=4-6").body(Body::empty()).unwrap();
     let (status, _, body) = store.send(part).await;
     assert_eq!((status, &body[..]), (StatusCode::PARTIAL_CONTENT, &b"app"[..]));
+}
+
+#[tokio::test]
+async fn files_come_in_pieces_and_old_ones_go() {
+    let store = Store::new().await;
+    let put = |content: &'static [u8], from: usize, to: usize| {
+        let sha256 = hex::encode(Sha256::digest(content));
+        let request = Request::put(format!("/api/v1/files/{sha256}/a.apk?offset={from}&total={}", content.len()))
+            .header(header::AUTHORIZATION, format!("Bearer {}", tasker()))
+            .body(Body::from(&content[from..to]))
+            .unwrap();
+        async { store.send(request).await.0 }
+    };
+    let mut kept = Vec::new();
+    for (version, content) in [("1.0.0", &b"first app"[..]), ("1.1.0", b"second app")] {
+        assert_eq!(put(content, 4, 9).await, StatusCode::CONFLICT, "the start is missing");
+        assert_eq!(put(content, 0, 6).await, StatusCode::ACCEPTED);
+        assert_eq!(put(content, 4, 8).await, StatusCode::ACCEPTED, "sent again from an earlier place");
+        assert_eq!(put(content, 8, content.len()).await, StatusCode::CREATED);
+        let url = format!("/files/{}/a.apk", hex::encode(Sha256::digest(content)));
+        let mut m = manifest(version);
+        m["artifacts"][0]["url"] = json!(url);
+        m["artifacts"][0]["sha256"] = json!(hex::encode(Sha256::digest(content)));
+        assert_eq!(store.publish(&tasker(), &m).await.0, StatusCode::UNPROCESSABLE_ENTITY, "the size is wrong");
+        m["artifacts"][0]["size"] = json!(content.len());
+        let (status, body) = store.publish(&tasker(), &m).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        kept.push(url);
+    }
+    let there = |url: String| async { store.send(Request::get(url).body(Body::empty()).unwrap()).await };
+    assert_eq!(there(kept[0].clone()).await.0, StatusCode::OK, "young files stay");
+    crate::files::clean(&store.state, "com.aiyu.tasker", std::time::Duration::ZERO).await.unwrap();
+    assert_eq!(there(kept[0].clone()).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(there(kept[1].clone()).await.2, b"second app");
+    let (_, page) = store.get("/api/v1/apps/com.aiyu.tasker").await;
+    assert_eq!(page["repository"], "aiyu/tasker");
 }
 
 #[tokio::test]

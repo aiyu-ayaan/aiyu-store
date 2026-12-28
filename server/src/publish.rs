@@ -8,7 +8,7 @@ use axum::{
 use semver::Version;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 const MAX_SCREENSHOTS: usize = 16;
 
@@ -116,11 +116,10 @@ impl Manifest {
             if [&self.website, &self.web].into_iter().flatten().any(|l| l.to_lowercase().contains(&home)) {
                 return Err("website: the repository is private, so the store must not link to it".into());
             }
-            if self.video.as_deref().is_some_and(|v| kept(v).is_none()) {
-                return Err("video: was not uploaded".into());
-            }
-        } else if self.video.as_deref().is_some_and(|v| video_file(v, &self.repository).is_none()) {
-            return Err(format!("video: must be the GitHub link of an .mp4 or .webm file in {}", self.repository));
+        }
+        let outside = |v: &str| !self.private && video_file(v, &self.repository).is_some();
+        if self.video.as_deref().is_some_and(|v| kept(v).is_none() && !outside(v)) {
+            return Err(format!("video: must be uploaded, or the GitHub link of an .mp4 or .webm file in {}", self.repository));
         }
         let version = Version::parse(&self.version).map_err(|e| format!("version {}: {e}", self.version))?;
         if self.artifacts.is_empty() && self.web.is_none() {
@@ -137,7 +136,7 @@ impl Manifest {
             if !fits {
                 return Err(format!("a file of kind {} does not belong to {}", a.kind, a.platform));
             }
-            if self.private {
+            if self.private || a.url.starts_with("/files/") {
                 let same = |(sha256, path): (String, std::path::PathBuf)| sha256 == a.sha256 && path.metadata().is_ok_and(|m| m.len() == a.size as u64);
                 if !kept(&a.url).is_some_and(same) {
                     return Err(format!("{} was not uploaded", a.url));
@@ -324,6 +323,10 @@ pub async fn publish(State(state): State<Arc<AppState>>, headers: HeaderMap, mut
     }
     log(&mut tx, &manifest.id, &publisher, "publish", &now).await?;
     tx.commit().await?;
+    // The release is published, whatever happens to old files.
+    if let Err(err) = files::clean(&state, &manifest.id, Duration::from_secs(24 * 3600)).await {
+        tracing::warn!(error = %format!("{err:#}"), "old files were not deleted");
+    }
     state.catalog.clear().await;
     tracing::info!(app = manifest.id, %version, repository = publisher.repository, "published");
     Ok(Json(json!({ "id": manifest.id, "version": version.to_string(), "channel": channel(&version) })))

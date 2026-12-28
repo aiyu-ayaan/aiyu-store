@@ -15,6 +15,12 @@ inputs:
   unlist:
     description: Hide this app id instead of publishing
     default: ''
+  files:
+    description: "store: the app files and the video are uploaded to the store. github: they stay on GitHub (not possible for private repositories)"
+    default: store
+  token:
+    description: Reads the release. Only needed to publish for another private repository
+    default: ${{ github.token }}
   store-url:
     description: Address of the store
     default: https://store.aiyu.co.in
@@ -30,4 +36,5 @@ runs:
         FOLDER: ${{ inputs.folder }}
         UNLIST: ${{ inputs.unlist }}
         STORE_URL: ${{ inputs.store-url }}
-        GH_TOKEN: ${{ github.token }}
+        FILES: ${{ inputs.files }}
+        GH_TOKEN: ${{ inputs.token }}

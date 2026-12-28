@@ -1,5 +1,5 @@
-//! The catalog of Aiyu Store. App files stay on GitHub Releases; this server knows where they are and what they are.
-//! Only the files of private repositories are kept here.
+//! The catalog of Aiyu Store. App files are kept here, or stay on GitHub Releases when
+//! an app wants that.
 
 pub mod auth;
 mod catalog;
@@ -70,6 +70,7 @@ impl AppState {
     pub async fn open(config: Config) -> anyhow::Result<Arc<Self>> {
         tokio::fs::create_dir_all(config.data_dir.join("media")).await.context("create the data folder")?;
         tokio::fs::create_dir_all(config.data_dir.join("files")).await?;
+        files::clear_parts(&config.data_dir.join("files"))?;
         let db = db::open(&config.data_dir.join("store.db")).await?;
         if config.owner_id.is_none() {
             tracing::warn!("GITHUB_OWNER_ID is not set: publishing is off");

@@ -1,6 +1,7 @@
 """Lists a GitHub Release in Aiyu Store. Run by action.yml; standard library only.
 
-The app files stay on GitHub. This reads the store folder, inspects the release files and sends the store what they are.
+This reads the store folder, inspects the release files and sends everything to the store. With FILES=github the app files
+and the video of a public repository stay on GitHub, and the store only learns what they are.
 
     python3 publish.py --check store [owner/repository@tag]
 
@@ -23,6 +24,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+# Cloudflare and other proxies refuse a request above 100 MB.
+PIECE = 64 * 1024 * 1024
 KINDS = {".apk": "apk", ".appimage": "appimage", ".deb": "deb", ".exe": "exe"}
 PLATFORMS = {"android": {"apk"}, "linux": {"appimage", "deb"}, "windows": {"exe"}}
 # https://semver.org, where 01 is no number and a pre-release has no empty part.
@@ -219,31 +222,46 @@ def save(source, target):
 
 
 def keep(store, target, sha256, name):
-    """Gives a file of a private repository to the store and returns its address there."""
+    """Gives a file to the store, in pieces, and returns its address there."""
     name = re.sub(r"[^A-Za-z0-9._+-]", "-", name).lstrip(".")
     path = f"/files/{sha256}/{name}"
+    total = target.stat().st_size
     with target.open("rb") as data:
-        send(store, "/api/v1" + path, "application/octet-stream", data, "PUT", {"Content-Length": str(target.stat().st_size)})
+        for offset in range(0, total, PIECE):
+            piece = data.read(PIECE)
+            for attempt in (1, 2, 3):
+                try:
+                    send(store, f"/api/v1{path}?offset={offset}&total={total}", "application/octet-stream", piece, "PUT")
+                    break
+                except (urllib.error.URLError, OSError):
+                    if attempt == 3:
+                        raise
     return path
 
 
-def private_video(store, repository, link):
-    """The video of a private repository, uploaded. Its link in store.toml leads to nobody else."""
+def upload_video(store, repository, link, private):
+    """Gives the launch video to the store."""
     found = re.fullmatch(rf"https://github\.com/{re.escape(repository)}/(?:blob|raw)/([^/]+)/(.+\.(?:mp4|webm))", link, re.I)
-    if not found:
+    attached = not private and link.startswith(f"https://github.com/{repository}/releases/download/")
+    if not found and not attached:
         raise Problem(f"video: must be the GitHub link of an .mp4 or .webm file in {repository}")
-    ref, path = found[1], urllib.parse.unquote(found[2])
+    path = urllib.parse.unquote(found[2] if found else link.rsplit("/", 1)[1])
     with tempfile.TemporaryDirectory() as temp:
         target = Path(temp, "video")
         try:
-            sha256 = save(fetch(f"https://api.github.com/repos/{repository}/contents/{urllib.parse.quote(path)}?ref={urllib.parse.quote(ref, safe='')}", github_headers("application/vnd.github.raw+json")), target)
+            if found:
+                place = f"repos/{repository}/contents/{urllib.parse.quote(path)}?ref={urllib.parse.quote(found[1], safe='')}"
+                source = fetch(f"https://api.github.com/{place}", github_headers("application/vnd.github.raw+json"))
+            else:
+                source = fetch(link)
+            sha256 = save(source, target)
         except urllib.error.HTTPError as err:
             raise Problem(f"video: GitHub answered {err.code} for {path}") from err
         return keep(store, target, sha256, Path(path).name)
 
 
 def inspect(app_id, platform, kind, asset, signature, store=None):
-    """What a release file is. With `store` the repository is private, and the file is uploaded there."""
+    """What a release file is. With `store` the file is uploaded there."""
     with tempfile.TemporaryDirectory() as temp:
         target = Path(temp, "app" + Path(asset["name"]).suffix)
         # Without a token: the clients have none either, so this also proves that everybody can download it.
@@ -266,8 +284,8 @@ def inspect(app_id, platform, kind, asset, signature, store=None):
             item["cert_sha256"] = parse_certificate(run(build_tool("apksigner"), "verify", "--print-certs", target))
         if store:
             item["url"] = keep(store, target, sha256, asset["name"])
-        elif signature:
-            with fetch(signature["browser_download_url"]) as response:
+        if signature:
+            with fetch(signature["url"], github_headers("application/octet-stream")) as response:
                 item["signature"] = response.read().decode().strip()
         return item
 
@@ -302,8 +320,8 @@ def form(manifest, icon, shots):
     return f"multipart/form-data; boundary={boundary}", bytes(body + f"--{boundary}--\r\n".encode())
 
 
-def send(store, path, content_type=None, body=b"", method="POST", more=None):
-    headers = {"Authorization": f"Bearer {oidc_token(store)}", **({"Content-Type": content_type} if content_type else {}), **(more or {})}
+def send(store, path, content_type=None, body=b"", method="POST"):
+    headers = {"Authorization": f"Bearer {oidc_token(store)}", **({"Content-Type": content_type} if content_type else {})}
     try:
         with fetch(store + path, headers, body, method) as response:
             return response.read().decode()
@@ -336,19 +354,22 @@ def main():
     info, description, icon, shots = read_folder(os.environ.get("FOLDER") or "store")
     about = github(f"repos/{repository}")
     private = about["private"]
+    # Nobody can load the files of a private repository from GitHub.
+    host = store if private or os.environ.get("FILES") != "github" else None
     release = github(f"repos/{repository}/releases/tags/{urllib.parse.quote(tag, safe='')}")
     assets = {a["name"]: a for a in release["assets"]}
     artifacts = []
     for platform, kind, asset in pick_assets(info["files"], release["assets"]) if info["files"] else []:
         print(f"Inspecting {asset['name']}", flush=True)
-        artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig"), store if private else None))
+        artifacts.append(inspect(info["id"], platform, kind, asset, assets.get(asset["name"] + ".sig"), host))
     version, video = tag.removeprefix("v"), info.get("video")
     notes = written_notes(os.environ.get("FOLDER") or "store", version)
     if private:
         # The page of the store is public. Release notes of a private repository can name things that are not.
         if not notes:
             print(f"::warning::The repository is private and changelog.md has no part for {version}, so the store shows no notes")
-        video = private_video(store, repository, video) if video else None
+    if video and host:
+        video = upload_video(store, repository, video, private)
     manifest = {
         **{key: info[key] for key in REQUIRED},
         "website": info.get("website"),

@@ -231,6 +231,8 @@ pub async fn updater(State(state): State<Arc<AppState>>, Path((target, arch, ver
     let newest = rows.into_iter().filter(|r| !current.pre.is_empty() || r.1 == "stable").max_by_key(|r| parsed(&r.0));
     Ok(match newest {
         Some((version, _, notes, pub_date, url, signature)) if parsed(&version) > current => {
+            // The updater needs a whole address.
+            let url = if url.starts_with('/') { format!("{}{url}", state.config.audience) } else { url };
             Json(json!({ "version": version, "notes": notes, "pub_date": pub_date, "url": url, "signature": signature })).into_response()
         }
         _ => StatusCode::NO_CONTENT.into_response(),
