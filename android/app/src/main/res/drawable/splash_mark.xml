@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The arrow rises, the app pops into place under it and nudges it up once: 760 ms, as in themes.xml of values-v31
-     and in Splash.svelte. -->
+<!-- The arrow rises, the app pops into place under it and nudges it up once: 760 ms, as in
+     Splash.svelte. The 200 ms before that wait until the system has opened the window. Together they are the duration
+     in themes.xml of values-v31 and in MainActivity. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
     <aapt:attr name="android:drawable">
         <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
@@ -17,25 +18,25 @@
     <target android:name="arrow">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:duration="380" android:interpolator="@interpolator/splash_rise" android:propertyName="translateY" android:startOffset="0" android:valueFrom="70" android:valueTo="0" />
-                <objectAnimator android:duration="380" android:interpolator="@interpolator/splash_rise" android:propertyName="scaleY" android:startOffset="0" android:valueFrom="0.6" android:valueTo="1" />
-                <objectAnimator android:duration="130" android:interpolator="@android:interpolator/decelerate_quad" android:propertyName="translateY" android:startOffset="400" android:valueFrom="0" android:valueTo="-14" />
-                <objectAnimator android:duration="230" android:interpolator="@android:interpolator/fast_out_slow_in" android:propertyName="translateY" android:startOffset="530" android:valueFrom="-14" android:valueTo="0" />
+                <objectAnimator android:duration="380" android:interpolator="@interpolator/splash_rise" android:propertyName="translateY" android:startOffset="200" android:valueFrom="70" android:valueTo="0" />
+                <objectAnimator android:duration="380" android:interpolator="@interpolator/splash_rise" android:propertyName="scaleY" android:startOffset="200" android:valueFrom="0.6" android:valueTo="1" />
+                <objectAnimator android:duration="130" android:interpolator="@android:interpolator/decelerate_quad" android:propertyName="translateY" android:startOffset="600" android:valueFrom="0" android:valueTo="-24" />
+                <objectAnimator android:duration="230" android:interpolator="@android:interpolator/fast_out_slow_in" android:propertyName="translateY" android:startOffset="730" android:valueFrom="-24" android:valueTo="0" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="arrow_fill">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:duration="120" android:interpolator="@android:interpolator/linear" android:propertyName="fillAlpha" android:startOffset="0" android:valueFrom="0" android:valueTo="1" />
+                <objectAnimator android:duration="120" android:interpolator="@android:interpolator/linear" android:propertyName="fillAlpha" android:startOffset="200" android:valueFrom="0" android:valueTo="1" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="tile">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:duration="320" android:interpolator="@interpolator/splash_pop" android:propertyName="scaleX" android:startOffset="320" android:valueFrom="0" android:valueTo="1" />
-                <objectAnimator android:duration="320" android:interpolator="@interpolator/splash_pop" android:propertyName="scaleY" android:startOffset="320" android:valueFrom="0" android:valueTo="1" />
+                <objectAnimator android:duration="320" android:interpolator="@interpolator/splash_pop" android:propertyName="scaleX" android:startOffset="520" android:valueFrom="0" android:valueTo="1" />
+                <objectAnimator android:duration="320" android:interpolator="@interpolator/splash_pop" android:propertyName="scaleY" android:startOffset="520" android:valueFrom="0" android:valueTo="1" />
             </set>
         </aapt:attr>
     </target>

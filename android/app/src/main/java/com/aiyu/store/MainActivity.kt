@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
     /** Opened from the notice about updates. */
     private var toUpdates by mutableStateOf(false)
 
-    /** The splash screen is leaving. Until then the welcome screen waits, or its entrance would play behind it. */
+    /** The splash screen is gone. Until then the welcome screen waits: building it would take the frames of the fade. */
     private var revealed by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,8 +29,12 @@ class MainActivity : ComponentActivity() {
         installSplashScreen().setOnExitAnimationListener { splash ->
             val left = if (ValueAnimator.areAnimatorsEnabled()) splash.iconAnimationStartMillis + splash.iconAnimationDurationMillis - System.currentTimeMillis() else 0
             splash.view.postDelayed({
-                revealed = true
-                splash.view.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(LEAVE).withEndAction(splash::remove)
+                // The system draws the mark on a surface of its own, which does not fade with the view. It can also be missing.
+                runCatching { splash.iconView }.getOrNull()?.animate()?.alpha(0f)?.setDuration(LEAVE)
+                splash.view.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).setDuration(LEAVE).withEndAction {
+                    splash.remove()
+                    revealed = true
+                }
             }, left.coerceIn(0, BUILT))
         }
         enableEdgeToEdge()
@@ -42,7 +46,7 @@ class MainActivity : ComponentActivity() {
                 if (revealed || store.welcomed) Root(store, toUpdates) { toUpdates = false }
                 // The system can leave the splash screen out, and then nothing ends it.
                 LaunchedEffect(Unit) {
-                    delay(BUILT + LEAVE)
+                    delay(BUILT + 2 * LEAVE)
                     revealed = true
                 }
             }
@@ -68,7 +72,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val UPDATES = "updates"
         /** How long the mark takes in `splash_mark.xml`, and how long it fades, in ms. */
-        private const val BUILT = 760L
+        private const val BUILT = 960L
         private const val LEAVE = 220L
     }
 }
