@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.em
 import androidx.core.graphics.toColorInt
 import com.aiyu.store.R
 import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 
 private fun mona(width: Float) = FontFamily(
@@ -56,7 +55,7 @@ fun StoreTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     val colors = when {
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> rememberDynamicColorScheme(Seed, isDark = dark, style = PaletteStyle.TonalSpot)
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> rememberDynamicColorScheme(seedColor = Seed, isDark = dark, style = PaletteStyle.TonalSpot)
         dark -> dynamicDarkColorScheme(context)
         else -> dynamicLightColorScheme(context)
     }
@@ -68,7 +67,7 @@ fun StoreTheme(content: @Composable () -> Unit) {
 fun AppTheme(color: String?, content: @Composable () -> Unit) {
     val seed = remember(color) { color?.let { runCatching { Color(it.toColorInt()) }.getOrNull() } }
     if (seed == null) return content()
-    MaterialTheme(colorScheme = rememberDynamicColorScheme(seed, isDark = isSystemInDarkTheme(), style = PaletteStyle.TonalSpot, specVersion = ColorSpec.SpecVersion.SPEC_2021), content = content)
+    MaterialTheme(colorScheme = rememberDynamicColorScheme(seedColor = seed, isDark = isSystemInDarkTheme(), style = PaletteStyle.TonalSpot), content = content)
 }
 
 /** Animations are switched off in the system. Compose then jumps to the end; endless ones must ask. */

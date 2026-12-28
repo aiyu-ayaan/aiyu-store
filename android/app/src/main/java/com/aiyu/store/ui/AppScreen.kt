@@ -2,6 +2,7 @@ package com.aiyu.store.ui
 
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -48,6 +53,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +63,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -69,7 +81,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,14 +130,12 @@ fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) 
     }
     AppTheme(app.color) {
         Surface(Modifier.fillMaxSize().sharedSurface("card/${place.from}/${app.id}", ScreenShape), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            val scroll = rememberScrollState()
+            Column(Modifier.verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
                 // The field of colour behind the icon, up to the edge of the screen.
                 Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
                     Box(Modifier.statusBarsPadding().padding(top = 12.dp, bottom = 28.dp).size(208.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = .2f), MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
                         AppIcon(app, 116.dp, Modifier.sharedThing("icon/${place.from}/${app.id}"), jobs[app.id], finished == app.id)
-                    }
-                    FilledTonalIconButton(onBack, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp), shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
                     }
                 }
                 Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 24.dp, 20.dp, 0.dp), Arrangement.spacedBy(20.dp)) {
@@ -153,6 +162,15 @@ fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) 
                     else -> LoadingIndicator(Modifier.padding(40.dp).size(56.dp))
                 }
                 Box(Modifier.navigationBarsPadding().height(32.dp))
+            }
+            // The clock stays readable once the field of colour has gone.
+            val gone by remember { derivedStateOf { scroll.value > 700 } }
+            val veil by animateFloatAsState(if (gone) .92f else 0f, label = "veil")
+            Box(Modifier.fillMaxSize(), Alignment.TopStart) {
+                Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).graphicsLayer { alpha = veil }.background(MaterialTheme.colorScheme.surface))
+                FilledTonalIconButton(onBack, modifier = Modifier.statusBarsPadding().padding(12.dp), shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back))
+                }
             }
         }
     }
@@ -233,7 +251,7 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
     }
 }
 
-/** A text from the server, cut to [lines] until one wants more. */
+/** A text from the server. It fades out after about [lines] until one wants more. */
 @Composable
 private fun Long(title: String, html: String, lines: Int, modifier: Modifier = Modifier) {
     val color = MaterialTheme.colorScheme.primary
@@ -245,7 +263,11 @@ private fun Long(title: String, html: String, lines: Int, modifier: Modifier = M
     var cut by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()), Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        Text(text, maxLines = if (open) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, onTextLayout = { if (!open) cut = it.hasVisualOverflow })
+        val fade = Modifier.heightIn(max = 24.dp * lines).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            if (cut) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - 72.dp.toPx(), size.height), blendMode = BlendMode.DstIn)
+        }
+        Text(text, if (open) Modifier else fade, style = MaterialTheme.typography.bodyLarge, onTextLayout = { if (!open) cut = it.hasVisualOverflow })
         if (cut) TextButton({ open = !open }, shapes = ButtonDefaults.shapes()) { Text(stringResource(if (open) R.string.less else R.string.more)) }
     }
 }

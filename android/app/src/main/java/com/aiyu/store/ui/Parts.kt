@@ -58,6 +58,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Size
 import com.aiyu.store.R
 import com.aiyu.store.data.App
 import com.aiyu.store.data.Channel
@@ -158,10 +161,15 @@ fun AppIcon(app: App, size: Dp, modifier: Modifier = Modifier, work: Work? = nul
         }
         val shape = RoundedCornerShape(23)
         Box(
-            Modifier.fillMaxSize().graphicsLayer { scaleX = scale * pop.value; scaleY = scaleX }.clip(shape).background(MaterialTheme.colorScheme.secondaryContainer),
+            Modifier.fillMaxSize().graphicsLayer { scaleX = scale * pop.value; scaleY = scaleX }.clip(shape).background(if (app.icon == null) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
             Alignment.Center,
         ) {
-            if (app.icon != null) AsyncImage(mediaUrl(app.icon), null, Modifier.fillMaxSize())
+            if (app.icon != null) {
+                // One size for every place, so that the picture is in memory when the icon arrives on the next screen.
+                val context = LocalContext.current
+                val url = mediaUrl(app.icon)
+                AsyncImage(remember(url) { ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).memoryCacheKey(url).placeholderMemoryCacheKey(url).build() }, null, Modifier.fillMaxSize())
+            }
             else Text(app.name.take(1), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.titleLarge)
         }
     }
