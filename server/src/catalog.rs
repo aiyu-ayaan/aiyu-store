@@ -170,7 +170,23 @@ pub async fn list(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Api
 }
 
 /// Markdown from a repository, as HTML that is safe to show.
+/// `- !fix(web): Text` becomes `- Text`. The projects start commits with such a marker to release them, and it lands in
+/// the notes that GitHub collects from the commits.
+fn without_marker(line: &str) -> String {
+    let start = line.find(|c: char| !(c.is_whitespace() || c == '-' || c == '*')).unwrap_or(line.len());
+    let (bullet, text) = line.split_at(start);
+    let Some(rest) = text.strip_prefix('!') else { return line.into() };
+    let word = rest.find(|c: char| !c.is_ascii_lowercase()).unwrap_or(rest.len());
+    let mut after = &rest[word..];
+    if let Some((_, end)) = after.strip_prefix('(').and_then(|scope| scope.split_once(')')) {
+        after = end;
+    }
+    let marked = word > 0 && after.starts_with([' ', ':']);
+    if marked { format!("{bullet}{}", after.trim_start_matches([' ', ':'])) } else { line.into() }
+}
+
 fn html(markdown: &str) -> String {
+    let markdown = &markdown.lines().map(without_marker).collect::<Vec<_>>().join("\n");
     use pulldown_cmark::{Options, Parser, html::push_html};
     let mut out = String::new();
     push_html(&mut out, Parser::new_ext(markdown, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS));
@@ -237,4 +253,25 @@ pub async fn updater(State(state): State<Arc<AppState>>, Path((target, arch, ver
         }
         _ => StatusCode::NO_CONTENT.into_response(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_markers_are_not_shown() {
+        for (line, shown) in [
+            ("- !alpha(all) : Release LAN media", "- Release LAN media"),
+            ("* !docs: restore pictures", "* restore pictures"),
+            ("- !fix release(App) : Ship it", "- release(App) : Ship it"),
+            ("- web(Player) : Play !important", "- web(Player) : Play !important"),
+            ("![picture](a.png)", "![picture](a.png)"),
+            ("- !important!", "- !important!"),
+            ("", ""),
+        ] {
+            assert_eq!(without_marker(line), shown);
+        }
+        assert_eq!(html("- !beta: One\n- Two").replace('\n', ""), "<ul><li>One</li><li>Two</li></ul>");
+    }
 }
