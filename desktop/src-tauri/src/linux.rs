@@ -153,10 +153,11 @@ impl Apps {
             return done;
         }
         fs::rename(part, &file).map_err(disk)?;
-        let picture = self.folder(id).join("icon.png");
-        if let Some(png) = icon {
-            fs::write(&picture, png).map_err(disk)?;
-        }
+        let picture = match icon {
+            Some(png) => put_icon(&self.folder(id), &png).map_err(disk)?,
+            // Not reachable just now: the one from before, or the general picture for a program.
+            None => pictures(&self.folder(id)).next().unwrap_or_else(|| "application-x-executable".into()),
+        };
         let own = own_entry(&file, &self.folder(id).join("extract")).unwrap_or_else(|| format!("[Desktop Entry]\nType=Application\nName={name}\nExec=app\nIcon=app\nTerminal=false\n"));
         let (text, args) = rewrite(&own, &file, &picture);
         let entry = self.entry(id);
@@ -195,28 +196,35 @@ impl Apps {
     pub fn add_store(&self) {
         let file = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
         let Some(file) = file.filter(|f| !f.starts_with("/usr") && !f.starts_with("/opt")) else { return };
-        // The desktop keeps a picture as long as its path stays the same, so a new icon needs a new name.
-        let picture = include_bytes!("../icons/icon.png");
-        let icon = self.root().join(format!("icon-{}.png", hex::encode(&Sha256::digest(picture)[..4])));
+        let Ok(icon) = fs::create_dir_all(self.root()).and_then(|_| put_icon(&self.root(), include_bytes!("../icons/icon.png"))) else { return };
         let own = "[Desktop Entry]\nType=Application\nName=Aiyu Store\nComment=Install and update the apps made by Aiyu\nExec=aiyu-store\nIcon=aiyu-store\nTerminal=false\nCategories=System;PackageManager;\nStartupWMClass=aiyu-store\n";
         let text = rewrite(own, &file, &icon).0;
         // GNOME finds the icon of a window through the entry with the window's name.
         let entry = self.data.join("applications").join(format!("{FOLDER}.desktop"));
-        if icon.is_file() && fs::read_to_string(&entry).is_ok_and(|have| have == text) {
+        if fs::read_to_string(&entry).is_ok_and(|have| have == text) {
             return;
         }
-        let _ = fs::create_dir_all(self.root()).and_then(|_| fs::create_dir_all(self.data.join("applications")));
-        let old = fs::read_dir(self.root()).into_iter().flatten().flatten().map(|f| f.path());
-        for path in old.filter(|p| p.extension().is_some_and(|e| e == "png") && *p != icon) {
-            let _ = fs::remove_file(path);
-        }
-        let _ = fs::write(icon, picture).and_then(|_| fs::write(entry, text));
+        let _ = fs::create_dir_all(self.data.join("applications")).and_then(|_| fs::write(entry, text));
         self.refresh_menu();
     }
 
     fn refresh_menu(&self) {
         let _ = host("update-desktop-database").arg(self.data.join("applications")).stderr(Stdio::null()).status();
     }
+}
+
+fn pictures(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "png"))
+}
+
+/// The desktop keeps a picture as long as its path stays the same, so a new icon gets a new name.
+fn put_icon(folder: &Path, png: &[u8]) -> std::io::Result<PathBuf> {
+    let icon = folder.join(format!("icon-{}.png", hex::encode(&Sha256::digest(png)[..4])));
+    fs::write(&icon, png)?;
+    for old in pictures(folder).filter(|p| *p != icon) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(icon)
 }
 
 /// The program and arguments of a menu entry, if it is the one of the app `name`.
@@ -418,6 +426,17 @@ mod tests {
             assert!(fs::read_to_string(apps.file(id)).unwrap().contains(version) && !part.exists());
         }
         assert!(fs::read_to_string(apps.entry(id)).unwrap().contains("Name=Test\n"));
+        assert!(fs::read_to_string(apps.entry(id)).unwrap().contains("Icon=application-x-executable\n"));
+        let mut before = PathBuf::new();
+        for (icon, changed) in [(Some("one"), true), (Some("two"), true), (None, false)] {
+            let part = apps.folder(id).join("download.part");
+            fs::write(&part, "#!/bin/sh\n").unwrap();
+            apps.install(id, "Test", "1.2.0", &part, icon.map(Into::into)).unwrap();
+            let now: Vec<_> = pictures(&apps.folder(id)).collect();
+            assert!(now.len() == 1 && (now[0] != before) == changed, "{now:?}");
+            assert!(fs::read_to_string(apps.entry(id)).unwrap().contains(&format!("Icon={}\n", now[0].display())));
+            before = now[0].clone();
+        }
         assert!(apps.uninstall("com.aiyu.other", "Other").is_err());
         apps.uninstall(id, "Test").unwrap();
         assert!(apps.installed().is_empty() && !apps.folder(id).exists() && !apps.entry(id).exists());
