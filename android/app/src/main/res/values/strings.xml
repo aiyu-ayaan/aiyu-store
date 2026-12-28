@@ -50,6 +50,7 @@
     <string name="this_device">%1$s, this device</string>
     <string name="needs_android">Android %1$s or newer</string>
     <string name="web_text">Runs in the browser, nothing to install</string>
+    <string name="extension">Extension</string>
     <string name="arch_every">Every processor</string>
     <string name="arch_x86">64-bit Intel and AMD</string>
     <string name="arch_arm">64-bit ARM</string>

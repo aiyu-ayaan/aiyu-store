@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -304,7 +305,7 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
 @Composable
 private fun Availability(app: App) {
     val links = LocalUriHandler.current
-    val builds = listOf(ANDROID, "linux", "windows").mapNotNull { pickBuild(app.builds, Channel.Stable, it) }
+    val builds = listOf(ANDROID, "linux", "windows", "chrome").mapNotNull { pickBuild(app.builds, Channel.Stable, it) }
     val count = builds.size + if (app.web != null) 1 else 0
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(stringResource(R.string.available), Modifier.padding(bottom = 9.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
@@ -312,10 +313,10 @@ private fun Availability(app: App) {
             val android = build.platform == ANDROID
             val files = build.artifacts.map { file ->
                 val needs = file.minSdk?.let { ANDROID_VERSION[it] }?.let { stringResource(R.string.needs_android, it) }
-                listOfNotNull(processor(file.arch), size(file.size), needs).joinToString()
+                listOfNotNull(if (build.platform == "chrome") stringResource(R.string.extension) else processor(file.arch), size(file.size), needs).joinToString()
             }
             val version = if (build.channel == Channel.Stable) build.version else "${build.version} (${channelName(build.channel)})"
-            Platform(if (android) Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer, platformName(build.platform), listOf(version) + files, i, count, android)
+            Platform(if (android) Icons.Rounded.PhoneAndroid else if (build.platform == "chrome") Icons.Rounded.Extension else Icons.Rounded.Computer, platformName(build.platform), listOf(version) + files, i, count, android)
         }
         if (app.web != null) Platform(Icons.Rounded.Language, "Web", listOf(stringResource(R.string.web_text)), count - 1, count, false) { links.openUri(app.web) }
     }
