@@ -67,5 +67,20 @@ export function pickArtifact(build: Build, arch: string): Artifact | undefined {
   return fits.find((a) => a.kind !== 'deb') ?? fits[0];
 }
 
+/** The channel a version belongs to, as the server decides it. Whoever installed an alpha wants alphas. */
+export const channelOf = (version: string): Channel => (!version.includes('-') ? 'stable' : /-(beta|rc)\b/.test(version) ? 'beta' : 'alpha');
+
+/**
+ * What the store itself can update to: the newest build of the channel, or of a steadier one, that is newer than
+ * `have` and has a file for this computer. Unlike with apps there is no way down to a less stable channel.
+ */
+export function ownUpdate(builds: Build[], platform: string, arch: string, have: string, channel: Channel, kind?: Artifact['kind']) {
+  const offers = builds
+    .filter((b) => b.platform === platform && RANK[b.channel] <= RANK[channel] && compareVersions(b.version, have) > 0)
+    .map((b) => ({ ...b, artifacts: b.artifacts.filter((a) => a.arch === arch && (!kind || a.kind === kind)) }));
+  const build = newest(offers.filter((b) => b.artifacts.length));
+  return build && { version: build.version, artifact: build.artifacts[0] };
+}
+
 /** For the showcase, which has no device of its own. */
 export const latest = (builds: Build[]) => newest(builds);

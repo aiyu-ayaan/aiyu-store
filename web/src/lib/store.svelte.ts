@@ -1,6 +1,6 @@
 import { catalog, keptCatalog, type App } from './api.ts';
 import { connect, type Installed, type Native, type Progress } from './native.ts';
-import { compareVersions, latest, pickArtifact, pickBuild, type Channel } from './pick.ts';
+import { channelOf, compareVersions, latest, ownUpdate, pickArtifact, pickBuild, type Channel } from './pick.ts';
 
 export type Status = 'showcase' | 'web' | 'extension' | 'unavailable' | 'install' | 'update' | 'open' | 'busy';
 
@@ -11,8 +11,9 @@ export interface Job {
 }
 
 /** The store's own entry. It is offered on the download page and never listed among the apps. */
-const SELF = 'com.aiyu.store';
+export const SELF = 'com.aiyu.store';
 const SEEN = 'welcomed';
+const SKIPPED = 'skipped';
 
 class Store {
   private all = $state.raw<App[]>([]);
@@ -35,6 +36,19 @@ class Store {
   /** The first start of the desktop app. */
   welcome = $state(false);
 
+  /** The channel of the store itself. */
+  ownChannel = $derived(this.channels[SELF] ?? channelOf(this.native?.version ?? ''));
+  /** A newer version of the store itself. */
+  own = $derived.by(() => {
+    const { native, self } = this;
+    if (!native?.released || !self) return;
+    const find = (kind?: 'appimage' | 'deb') => ownUpdate(self.builds, native.platform, native.arch, native.version, this.ownChannel, kind);
+    return native.platform !== 'linux' ? find() : native.selfInstall ? find('appimage') : (find('deb') ?? find());
+  });
+  /** Offered once at the start. */
+  offer = $state(false);
+  checking = $state(false);
+
   updates = $derived(this.apps.filter((app) => this.isOutdated(app)));
 
   async open() {
@@ -54,8 +68,35 @@ class Store {
     // An app can come or go while this window is in the background.
     addEventListener('focus', () => void this.refresh());
     await this.refresh();
+    await this.check();
+    this.offer = !!this.own && this.own.version !== localStorage.getItem(SKIPPED);
+  }
+
+  /** Asks the store for new versions. */
+  async check() {
+    this.checking = true;
     await this.load();
     await this.refresh();
+    this.checking = false;
+  }
+
+  /** "Later" counts for this version only. */
+  skip() {
+    if (this.own) localStorage.setItem(SKIPPED, this.own.version);
+    this.offer = false;
+  }
+
+  async updateSelf() {
+    if (!this.native || !this.own || this.jobs[SELF]) return;
+    delete this.errors[SELF];
+    this.jobs[SELF] = { phase: 'waiting', done: 0 };
+    try {
+      await this.native.update(SELF, $state.snapshot(this.own.artifact));
+    } catch (error) {
+      if (error !== 'cancelled') this.errors[SELF] = String(error);
+    } finally {
+      delete this.jobs[SELF];
+    }
   }
 
   enter() {

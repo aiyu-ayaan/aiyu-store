@@ -7,6 +7,7 @@ use linux::{Apps, Known};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, hash_map::Entry},
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -23,6 +24,19 @@ const STORE: &str = match option_env!("PUBLIC_STORE_URL") {
 #[derive(Default)]
 struct Jobs(Mutex<HashMap<String, Arc<Notify>>>);
 
+impl Jobs {
+    fn begin(&self, id: &str) -> Result<Arc<Notify>, String> {
+        match self.0.lock().unwrap().entry(id.into()) {
+            Entry::Occupied(_) => Err("This app is being installed already.".into()),
+            Entry::Vacant(free) => Ok(free.insert(Arc::default()).clone()),
+        }
+    }
+
+    fn end(&self, id: &str) {
+        self.0.lock().unwrap().remove(id);
+    }
+}
+
 /// One change of the installed apps at a time.
 struct Installed(Mutex<Apps>);
 
@@ -30,6 +44,12 @@ struct Installed(Mutex<Apps>);
 struct Device {
     platform: &'static str,
     arch: &'static str,
+    /// Of the store itself.
+    version: String,
+    /// A development build is updated by building it again.
+    released: bool,
+    /// Runs from an AppImage, which it can replace. A package is downloaded and opened by the user.
+    self_install: bool,
 }
 
 #[derive(Serialize)]
@@ -71,8 +91,14 @@ fn is_id(id: &str) -> bool {
 }
 
 #[tauri::command]
-fn device() -> Device {
-    Device { platform: std::env::consts::OS, arch: std::env::consts::ARCH }
+fn device(app: AppHandle) -> Device {
+    Device {
+        platform: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        version: app.package_info().version.to_string(),
+        released: !cfg!(debug_assertions),
+        self_install: linux::own_file().is_some(),
+    }
 }
 
 #[tauri::command]
@@ -104,53 +130,74 @@ async fn install(app: AppHandle, jobs: State<'_, Jobs>, request: Request) -> Res
     if !is_id(&id) {
         return Err("The store sent a name that cannot be used.".into());
     }
-    let stop = Arc::new(Notify::new());
-    match jobs.0.lock().unwrap().entry(id.clone()) {
-        Entry::Occupied(_) => return Err("This app is being installed already.".into()),
-        Entry::Vacant(free) => free.insert(stop.clone()),
-    };
+    let stop = jobs.begin(&id)?;
     let result = run(&app, request, &stop).await;
-    jobs.0.lock().unwrap().remove(&id);
+    jobs.end(&id);
     result
 }
 
-async fn run(app: &AppHandle, request: Request, stop: &Notify) -> Result<(), String> {
-    let Request { id, name, version, icon: picture, artifact } = request;
+/// Replaces the store with a newer version of itself and starts that one.
+#[tauri::command]
+async fn update(app: AppHandle, jobs: State<'_, Jobs>, id: String, artifact: Artifact) -> Result<(), String> {
+    let file = linux::own_file().ok_or("This copy of the store cannot replace itself.")?;
+    let part = file.with_extension("part");
+    let stop = jobs.begin(&id)?;
+    let result = async {
+        load(&app, &id, artifact, &part, &stop).await?;
+        linux::replace(&part, &file)
+    }
+    .await;
+    jobs.end(&id);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+    } else {
+        app.request_restart();
+    }
+    result
+}
+
+/// Downloads a published file and tells the page how far it is.
+async fn load(app: &AppHandle, id: &str, artifact: Artifact, part: &Path, stop: &Notify) -> Result<(), String> {
     if artifact.kind != "appimage" {
         return Err("The store cannot install this kind of file yet.".into());
     }
     if !fetch::is_ours(&artifact.url) {
         return Err("This file does not come from the developer’s releases. It was not downloaded.".into());
     }
-    let folder = app.state::<Installed>().0.lock().unwrap().folder(&id);
-    let fresh = !folder.exists();
-    std::fs::create_dir_all(&folder).map_err(fetch::disk)?;
-    let part = folder.join("download.part");
     let total = artifact.size;
-    let tell = |phase, received| drop(app.emit("progress", Progress { id: &id, phase, received, total }));
+    let tell = |phase, received| drop(app.emit("progress", Progress { id, phase, received, total }));
     let last = Mutex::new(Instant::now() - Duration::from_secs(1));
     // What the store keeps itself has no host in its address.
     let url = if artifact.url.starts_with('/') { format!("{STORE}{}", artifact.url) } else { artifact.url };
-    let download = fetch::download(&url, total, &artifact.sha256, &part, |received| {
+    let download = fetch::download(&url, total, &artifact.sha256, part, |received| {
         let mut last = last.lock().unwrap();
         if last.elapsed() > Duration::from_millis(100) {
             *last = Instant::now();
             tell("download", received);
         }
     });
-    let done = tokio::select! {
-        done = download => done,
+    tokio::select! {
+        done = download => done?,
         // The page knows this word and shows no error for it.
-        _ = stop.notified() => Err("cancelled".into()),
-    };
-    if let Err(problem) = done {
+        _ = stop.notified() => return Err("cancelled".into()),
+    }
+    tell("install", total);
+    Ok(())
+}
+
+async fn run(app: &AppHandle, request: Request, stop: &Notify) -> Result<(), String> {
+    let Request { id, name, version, icon: picture, artifact } = request;
+    let folder = app.state::<Installed>().0.lock().unwrap().folder(&id);
+    let fresh = !folder.exists();
+    std::fs::create_dir_all(&folder).map_err(fetch::disk)?;
+    let part = folder.join("download.part");
+    if let Err(problem) = load(app, &id, artifact, &part, stop).await {
         let _ = std::fs::remove_file(&part);
         if fresh {
             let _ = std::fs::remove_dir(&folder);
         }
         return Err(problem);
     }
-    tell("install", total);
     let png = match &picture {
         Some(path) => icon(path).await,
         None => None,
@@ -189,7 +236,7 @@ fn main() {
         }))
         .manage(Jobs::default())
         .manage(Installed(Mutex::new(Apps::new())))
-        .invoke_handler(tauri::generate_handler![device, installed, install, cancel, open, uninstall])
+        .invoke_handler(tauri::generate_handler![device, installed, install, update, cancel, open, uninstall])
         .setup(|app| {
             app.state::<Installed>().0.lock().unwrap().add_store();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())

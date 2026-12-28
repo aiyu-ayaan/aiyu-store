@@ -241,6 +241,19 @@ fn is_appimage(file: &Path) -> bool {
     file.is_absolute() && fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head.starts_with(b"\x7fELF") && head.ends_with(b"AI\x02")
 }
 
+/// The AppImage this store runs from.
+pub fn own_file() -> Option<PathBuf> {
+    std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|file| is_appimage(file))
+}
+
+/// Puts a checked AppImage in the place of another one. A failure before the rename leaves the old one as it is.
+pub fn replace(part: &Path, file: &Path) -> Result<(), String> {
+    if !is_appimage(part) {
+        return Err("The file is no AppImage. It was deleted.".into());
+    }
+    fs::set_permissions(part, fs::Permissions::from_mode(0o755)).and_then(|_| fs::rename(part, file)).map_err(disk)
+}
+
 fn sha256(file: &Path) -> Option<String> {
     let mut digest = Sha256::new();
     let mut file = fs::File::open(file).ok()?;
@@ -360,6 +373,21 @@ mod tests {
         assert_eq!(fs::read(&file).unwrap(), old);
         assert!(apps.installed().is_empty() && !apps.folder("com.aiyu.tasker").exists());
         let _ = fs::remove_dir_all(data);
+    }
+
+    #[test]
+    fn only_an_appimage_replaces_the_store() {
+        let folder = std::env::temp_dir().join(format!("aiyu-store-self-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let (file, part) = (folder.join("Store.AppImage"), folder.join("Store.part"));
+        fs::write(&file, "old").unwrap();
+        fs::write(&part, "<html>").unwrap();
+        assert!(replace(&part, &file).is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"old");
+        fs::write(&part, b"\x7fELF\x02\x01\x01\x00AI\x02 new").unwrap();
+        replace(&part, &file).unwrap();
+        assert!(is_appimage(&file) && !part.exists() && fs::metadata(&file).unwrap().permissions().mode() & 0o111 == 0o111);
+        let _ = fs::remove_dir_all(folder);
     }
 
     #[test]

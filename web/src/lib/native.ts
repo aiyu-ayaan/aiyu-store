@@ -37,8 +37,14 @@ export type WindowAction = 'minimize' | 'toggleMaximize' | 'close';
 export interface Native {
   platform: 'linux' | 'windows';
   arch: string;
+  /** Of the store itself. */
+  version: string;
+  released: boolean;
+  selfInstall: boolean;
   installed(known: Known[]): Promise<Installed[]>;
   install(request: InstallRequest): Promise<void>;
+  /** Replaces the store itself. It starts again when this is done. */
+  update(id: string, artifact: Artifact): Promise<void>;
   cancel(id: string): Promise<void>;
   open(id: string, name: string): Promise<void>;
   uninstall(id: string, name: string): Promise<void>;
@@ -48,12 +54,13 @@ export interface Native {
 
 async function tauri(): Promise<Native> {
   const [{ invoke }, { listen }, { getCurrentWindow }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@tauri-apps/api/window')]);
-  const { platform, arch } = await invoke<{ platform: Native['platform']; arch: string }>('device');
+  const { self_install, ...device } = await invoke<Pick<Native, 'platform' | 'arch' | 'version' | 'released'> & { self_install: boolean }>('device');
   return {
-    platform,
-    arch,
+    ...device,
+    selfInstall: self_install,
     installed: (known) => invoke('installed', { known }),
     install: (request) => invoke('install', { request }),
+    update: (id, artifact) => invoke('update', { id, artifact }),
     cancel: (id) => invoke('cancel', { id }),
     open: (id, name) => invoke('open', { id, name }),
     uninstall: (id, name) => invoke('uninstall', { id, name }),
@@ -68,19 +75,29 @@ function demo(): Native {
   const stopped = new Set<string>();
   let tell: (progress: Progress) => void = () => {};
   const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  async function load(id: string, size: number) {
+    for (let i = 0; i <= 40; i++) {
+      if (stopped.delete(id)) throw 'cancelled';
+      tell({ id, phase: 'download', received: (size * i) / 40, total: size });
+      await pause(90);
+    }
+    tell({ id, phase: 'install', received: 1, total: 1 });
+    await pause(900);
+  }
   return {
     platform: 'linux',
     arch: 'x86_64',
+    version: '0.0.1-alpha.0',
+    released: true,
+    selfInstall: true,
     installed: async () => [...have].map(([id, version]) => ({ id, version, outside: false })),
     async install({ id, version, artifact }) {
-      for (let i = 0; i <= 40; i++) {
-        if (stopped.delete(id)) throw 'cancelled';
-        tell({ id, phase: 'download', received: (artifact.size * i) / 40, total: artifact.size });
-        await pause(90);
-      }
-      tell({ id, phase: 'install', received: 1, total: 1 });
-      await pause(900);
+      await load(id, artifact.size);
       have.set(id, version);
+    },
+    async update(id, artifact) {
+      await load(id, artifact.size);
+      location.reload();
     },
     cancel: async (id) => void stopped.add(id),
     open: async () => {},
