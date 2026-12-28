@@ -14,7 +14,7 @@
 <div class="wrap">
   <header>
     <h1 tabindex="-1">Library</h1>
-    {#if store.updates.length}<a class="button quiet" href="/updates" onclick={link}>{store.updates.length === 1 ? '1 update' : `${store.updates.length} updates`}</a>{/if}
+    {#if store.updates.length}<a class="button quiet" href="/my" onclick={link}>{store.updates.length === 1 ? '1 update' : `${store.updates.length} updates`}</a>{/if}
   </header>
 
   {#each rows as app, i (app.id)}

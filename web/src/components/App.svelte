@@ -11,14 +11,14 @@
   import Logo from './Logo.svelte';
   import OwnOffer from './OwnOffer.svelte';
   import Splash from './Splash.svelte';
-  import Updates from './Updates.svelte';
+  import My from './My.svelte';
   import WindowBar from './WindowBar.svelte';
 
   const id = $derived(appId());
-  // A first installation shows at the library, everything else at the updates.
+  // A first installation shows at the library, everything else at My.
   const running = $derived({
     '/library': Object.entries(store.jobs).filter(([job]) => job !== SELF && !store.installed[job]),
-    '/updates': Object.entries(store.jobs).filter(([job]) => job === SELF || store.installed[job]),
+    '/my': Object.entries(store.jobs).filter(([job]) => job === SELF || store.installed[job]),
   });
   const share = (jobs: [string, Job][]) => jobs.reduce((sum, [, job]) => sum + (job.phase === 'install' ? 1 : job.done), 0) / jobs.length;
   const count = $derived(store.updates.length + (store.own ? 1 : 0));
@@ -45,14 +45,14 @@
   });
 </script>
 
-{#snippet tab(path: '/' | '/library' | '/updates', name: string, icon: 'grid' | 'shelf' | 'update')}
+{#snippet tab(path: '/' | '/library' | '/my', name: string, icon: 'grid' | 'shelf' | 'person')}
   <a class="tab" href={path} onclick={link} aria-current={route.path === path ? 'page' : undefined}>
     <Icon name={icon} /><span class="text">{name}</span>
     {#if path !== '/' && running[path].length}
       <svg class="ring" viewBox="0 0 24 24" role="img" aria-label={`${running[path].length} in progress`}>
         <circle cx="12" cy="12" r="9" /><circle class="done" cx="12" cy="12" r="9" pathLength="1" stroke-dasharray={`${share(running[path])} 1`} />
       </svg>
-    {:else if path === '/updates' && count}
+    {:else if path === '/my' && count}
       {#key count}<span class="count">{count}<span class="sr"> ready</span></span>{/key}
     {/if}
   </a>
@@ -69,11 +69,10 @@
         <nav aria-label="Main">
           {#if store.native}
             {@render tab('/', 'Apps', 'grid')}
-            {@render tab('/updates', 'Updates', 'update')}
             {@render tab('/library', 'Library', 'shelf')}
-          {/if}
-          <button class="tab" onclick={() => (about = true)} aria-haspopup="dialog"><Icon name="person" /><span class="text">About</span></button>
-          {#if !store.native}
+            {@render tab('/my', 'My', 'person')}
+          {:else}
+            <button class="tab" onclick={() => (about = true)} aria-haspopup="dialog"><Icon name="person" /><span class="text">About</span></button>
             <a class="button" href="/get" onclick={link}><span>Get <span class="wide">Aiyu Store</span></span></a>
           {/if}
         </nav>
@@ -86,8 +85,8 @@
       {#key id}<AppView {id} />{/key}
     {:else if route.path === '/library' && store.native}
       <Library />
-    {:else if route.path === '/updates' && store.native}
-      <Updates />
+    {:else if route.path === '/my' && store.native}
+      <My />
     {:else if route.path === '/get'}
       <Get />
     {:else}
