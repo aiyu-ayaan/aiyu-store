@@ -63,6 +63,7 @@ impl Store {
         let state = AppState::open(Config {
             listen: "127.0.0.1:0".parse().unwrap(),
             data_dir: dir.clone(),
+            web_dir: Some(dir.join("web")),
             audience: URL.into(),
             jwks_url: "http://127.0.0.1:9/".into(), // never asked: the key is known
             owner_id: Some(OWNER),
@@ -320,4 +321,27 @@ async fn the_desktop_store_finds_its_update() {
     assert_eq!(store.get("/api/v1/updater/linux/x86_64/1.0.0").await.0, StatusCode::NO_CONTENT);
     assert_eq!(store.get("/api/v1/updater/linux/x86_64/1.0.0-beta.2").await.1["version"], "1.1.0-beta.1");
     assert_eq!(store.get("/api/v1/updater/windows/x86_64/0.9.0").await.0, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn app_pages_have_their_own_title() {
+    let store = Store::new().await;
+    std::fs::create_dir_all(store.dir.join("web/_astro")).unwrap();
+    std::fs::write(store.dir.join("web/index.html"), r#"<head><title>Aiyu Store</title><meta name="description" content="All"><link></head>"#).unwrap();
+    std::fs::write(store.dir.join("web/_astro/app.js"), "js").unwrap();
+    let mut m = manifest("1.0.0");
+    m["name"] = json!("Task<er>");
+    assert_eq!(store.publish(&tasker(), &m).await.0, StatusCode::OK);
+    let get = |path: &str| store.send(Request::get(path).body(Body::empty()).unwrap());
+    let (status, _, html) = get("/apps/com.aiyu.tasker").await;
+    let html = String::from_utf8(html).unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("<title>Task&lt;er&gt; · Aiyu Store</title>") && html.contains("Project manager") && !html.contains("\"All\""), "{html}");
+    assert!(html.contains("content=\"https://store.test/media/") && html.ends_with("<link></head>"), "{html}");
+    for (path, expected) in [("/", 200), ("/get", 200), ("/apps/com.aiyu.none", 404), ("/nothing", 404), ("/_astro/none.js", 404), ("/../store.db", 404)] {
+        assert_eq!(get(path).await.0.as_u16(), expected, "{path}");
+    }
+    let (_, headers, js) = get("/_astro/app.js").await;
+    assert_eq!(js, b"js");
+    assert!(headers[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));
 }

@@ -5,6 +5,7 @@ mod catalog;
 pub mod db;
 mod media;
 mod publish;
+mod site;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,8 @@ const MAX_BODY: usize = 60 * 1024 * 1024;
 pub struct Config {
     pub listen: SocketAddr,
     pub data_dir: PathBuf,
+    /// The built web frontend. Without it only the API is served.
+    pub web_dir: Option<PathBuf>,
     /// The address of the store. GitHub's tokens must be made for it.
     pub audience: String,
     /// Where GitHub's signing keys are. Another address only makes sense for local development.
@@ -44,6 +47,7 @@ impl Config {
         Ok(Self {
             listen: var("STORE_LISTEN").unwrap_or_else(|| "127.0.0.1:8090".into()).parse().context("STORE_LISTEN")?,
             data_dir: var("STORE_DATA_DIR").unwrap_or_else(|| "data".into()).into(),
+            web_dir: var("STORE_WEB_DIR").map(Into::into),
             audience: var("STORE_URL").unwrap_or_else(|| "https://store.aiyu.co.in".into()),
             jwks_url: var("STORE_JWKS_URL").unwrap_or_else(|| "https://token.actions.githubusercontent.com/.well-known/jwks".into()),
             owner_id: id("GITHUB_OWNER_ID")?,
@@ -86,6 +90,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/v1/publish", post(publish::publish).layer(DefaultBodyLimit::max(MAX_BODY)))
         .route("/api/v1/apps/{id}/unlist", post(publish::unlist))
         .nest_service("/media", media)
+        .fallback(site::page)
         .layer(CompressionLayer::new())
         // Everything readable is public; the desktop app and local development come from another origin.
         .layer(CorsLayer::new().allow_origin(tower_http::cors::Any).allow_methods([Method::GET]))

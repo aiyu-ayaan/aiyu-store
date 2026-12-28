@@ -5,7 +5,7 @@
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
-    "server": "GITHUB_OWNER_ID=76834976 STORE_REPOSITORY_ID=1 STORE_URL=http://127.0.0.1:8090 STORE_JWKS_URL=http://127.0.0.1:8091/jwks cargo run --manifest-path server/Cargo.toml",
+    "server": "GITHUB_OWNER_ID=76834976 STORE_REPOSITORY_ID=1 STORE_URL=http://127.0.0.1:8090 STORE_WEB_DIR=web/dist STORE_JWKS_URL=http://127.0.0.1:8091/jwks cargo run --manifest-path server/Cargo.toml",
     "web": "pnpm --filter @aiyu-store/web dev",
     "server:test": "cargo test --manifest-path server/Cargo.toml",
     "action:test": "python3 -m unittest discover -s publish -p \"test_*.py\"",
