@@ -95,7 +95,7 @@
           </fieldset>
         {/if}
         {#if app?.web && store.status(app) !== 'web'}<a class="source" href={app.web} target="_blank" rel="noreferrer">Open in the browser<Icon name="out" /></a>{/if}
-        <a class="source" href={`https://github.com/${page.repository}`} target="_blank" rel="noreferrer">Source on GitHub<Icon name="out" /></a>
+        {#if page.repository}<a class="source" href={`https://github.com/${page.repository}`} target="_blank" rel="noreferrer">Source on GitHub<Icon name="out" /></a>{/if}
       </aside>
     </div>
 

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { AppPage } from '../lib/api.ts';
+  import { media, type AppPage } from '../lib/api.ts';
   import { morph } from '../lib/router.svelte.ts';
   import AppIcon from './AppIcon.svelte';
   import Icon from './Icon.svelte';
 
-  /** Nothing is loaded from GitHub before somebody presses play. */
+  /** Nothing is loaded before somebody presses play. */
   let { page }: { page: AppPage } = $props();
   let open = $state(false);
   let failed = $state(false);
@@ -31,11 +31,11 @@
   <!-- Escape closes it with the same movement as the button. -->
   <dialog bind:this={dialog} aria-label={`Video of ${page.name}`} oncancel={(event) => (event.preventDefault(), close())} onclick={(event) => event.target === dialog && close()}>
     {#if failed}
-      <div class="failed"><p role="alert">The video does not play here.</p><a class="button" href={page.video?.replace('/raw/', '/blob/')} target="_blank" rel="noreferrer">Watch it on GitHub<Icon name="out" /></a></div>
+      <div class="failed"><p role="alert">The video does not play here.</p><a class="button" href={media(page.video ?? '').replace('/raw/', '/blob/')} target="_blank" rel="noreferrer">Watch it in the browser<Icon name="out" /></a></div>
     {:else}
       <!-- Somebody pressed play, so it starts with sound. Launch videos show their text in the picture. -->
       <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
-      <video src={page.video} controls autoplay playsinline onerror={() => (failed = true)}></video>
+      <video src={media(page.video ?? '')} controls autoplay playsinline onerror={() => (failed = true)}></video>
     {/if}
     <button class="close" onclick={close}><Icon name="close" /><span class="sr">Close the video</span></button>
   </dialog>

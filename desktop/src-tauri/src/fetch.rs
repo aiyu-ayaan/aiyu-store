@@ -4,12 +4,12 @@ use sha2::{Digest, Sha256};
 use std::{path::Path, time::Duration};
 use tokio::io::AsyncWriteExt;
 
-/// App files come from here and nowhere else, whatever the catalog says.
-const DOWNLOADS: &str = "https://github.com/aiyu-ayaan/";
+/// App files come from the developer's releases or, as `/files/…`, from the store itself, whatever the catalog says.
+const PLACES: [&str; 2] = ["https://github.com/aiyu-ayaan/", "/files/"];
 
 /// `..` would lead out of the folder again, also when it is written as `%2e%2e`.
 pub fn is_ours(url: &str) -> bool {
-    url.starts_with(DOWNLOADS) && !url.contains("..") && !url.contains('\\') && !url.to_ascii_lowercase().contains("%2e")
+    PLACES.iter().any(|p| url.starts_with(p)) && !url.contains("..") && !url.contains('\\') && !url.to_ascii_lowercase().contains("%2e")
 }
 
 pub fn client() -> reqwest::Client {
@@ -62,8 +62,11 @@ mod tests {
     #[test]
     fn only_our_releases_are_downloaded() {
         assert!(is_ours("https://github.com/aiyu-ayaan/tasker/releases/download/v1/Tasker.AppImage"));
+        assert!(is_ours("/files/ab/Tasker.AppImage"));
         for url in [
             "http://github.com/aiyu-ayaan/tasker/a",
+            "//evil.test/files/a",
+            "/files/../media/a",
             "https://github.com/someone/tasker/a",
             "https://github.com/aiyu-ayaan-evil/a",
             "https://github.com/aiyu-ayaan/../evil/a",

@@ -23,9 +23,10 @@ export interface Screenshot {
 
 export interface AppPage extends App {
   website: string | null;
-  /** The launch video, a file on GitHub. */
+  /** The launch video, a file on GitHub or, with a path only, on the store. */
   video: string | null;
-  repository: string;
+  /** Missing when the app is not open source. */
+  repository: string | null;
   /** Cleaned by the server. */
   description_html: string;
   screenshots: Screenshot[];
@@ -34,7 +35,7 @@ export interface AppPage extends App {
 
 /** The desktop app is not served by the store, so it needs the full address. */
 const BASE = import.meta.env.PUBLIC_STORE_URL ?? '';
-export const media = (path: string) => BASE + path;
+export const media = (path: string) => (path.startsWith('/') ? BASE + path : path);
 
 const KEPT = 'catalog';
 

@@ -129,7 +129,9 @@ async fn run(app: &AppHandle, request: Request, stop: &Notify) -> Result<(), Str
     let total = artifact.size;
     let tell = |phase, received| drop(app.emit("progress", Progress { id: &id, phase, received, total }));
     let last = Mutex::new(Instant::now() - Duration::from_secs(1));
-    let download = fetch::download(&artifact.url, total, &artifact.sha256, &part, |received| {
+    // What the store keeps itself has no host in its address.
+    let url = if artifact.url.starts_with('/') { format!("{STORE}{}", artifact.url) } else { artifact.url };
+    let download = fetch::download(&url, total, &artifact.sha256, &part, |received| {
         let mut last = last.lock().unwrap();
         if last.elapsed() > Duration::from_millis(100) {
             *last = Instant::now();
