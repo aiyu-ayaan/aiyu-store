@@ -46,7 +46,7 @@ class Installer(private val context: Context) {
     /** Returns the SHA-256 of what was written. */
     suspend fun download(artifact: Artifact, target: File, tell: (Float) -> Unit): String {
         val digest = MessageDigest.getInstance("SHA-256")
-        val connection = URL(artifact.url).openConnection() as HttpURLConnection
+        val connection = URL(fullUrl(artifact.url)).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
         try {

@@ -43,6 +43,7 @@ sealed interface Place {
     data object Main : Place
     data class App(val id: String, val from: String) : Place
     data class Shots(val id: String, val index: Int) : Place
+    data class Video(val id: String) : Place
 }
 
 private val stackSaver = listSaver<SnapshotStateList<Place>, String>(
@@ -53,6 +54,7 @@ private val stackSaver = listSaver<SnapshotStateList<Place>, String>(
                 Place.Main -> "main"
                 is Place.App -> "app ${it.id} ${it.from}"
                 is Place.Shots -> "shots ${it.id} ${it.index}"
+                is Place.Video -> "video ${it.id}"
             }
         }
     },
@@ -62,6 +64,7 @@ private val stackSaver = listSaver<SnapshotStateList<Place>, String>(
             when (part[0]) {
                 "app" -> Place.App(part[1], part[2])
                 "shots" -> Place.Shots(part[1], part[2].toInt())
+                "video" -> Place.Video(part[1])
                 "main" -> Place.Main
                 else -> Place.Welcome
             }
@@ -150,9 +153,10 @@ fun Root(store: Store, toUpdates: Boolean, onUpdatesShown: () -> Unit) {
                                 Place.Main -> MainScreen(store, tab) { id, from -> stack.add(Place.App(id, from)) }
                                 is Place.App -> AppScreen(
                                     store, place, onBack = { stack.removeLastOrNull() },
-                                    onShot = { stack.add(Place.Shots(place.id, it)) },
+                                    onShot = { stack.add(Place.Shots(place.id, it)) }, onVideo = { stack.add(Place.Video(place.id)) },
                                 )
                                 is Place.Shots -> ShotsScreen(store, place) { stack.removeAt(stack.lastIndex) }
+                                is Place.Video -> VideoScreen(store, place) { stack.removeLastOrNull() }
                             }
                         }
                     }
@@ -166,7 +170,7 @@ private fun depth(place: Place) = when (place) {
     Place.Welcome -> 0
     Place.Main -> 1
     is Place.App -> 2
-    is Place.Shots -> 3
+    is Place.Shots, is Place.Video -> 3
 }
 
 val ScreenShape = RoundedCornerShape(32.dp)

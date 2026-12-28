@@ -4,8 +4,11 @@ package com.aiyu.store.data
 
 const val ANDROID = "android"
 
-/** App files come from here and nowhere else, whatever the catalog says. */
-const val DOWNLOADS = "https://github.com/aiyu-ayaan/"
+/**
+ * App files come from the developer's releases or, as `/files/…`, from the store itself, whatever the catalog says.
+ * A path that climbs out of there would start the same way.
+ */
+fun isOurs(url: String) = listOf("https://github.com/aiyu-ayaan/", "/files/").any(url::startsWith) && listOf("..", "%2e", "\\").none { it in url.lowercase() }
 
 /** SemVer order. */
 object VersionOrder : Comparator<String> {
@@ -42,8 +45,8 @@ object VersionOrder : Comparator<String> {
  * The newest build in the followed channel. An app that has nothing there yet is offered from the next less stable
  * channel, so an app in alpha is not missing from the store.
  */
-fun pickBuild(builds: List<Build>, channel: Channel): Build? {
-    val here = builds.filter { it.platform == ANDROID }
+fun pickBuild(builds: List<Build>, channel: Channel, platform: String = ANDROID): Build? {
+    val here = builds.filter { it.platform == platform }
     return Channel.entries.drop(channel.ordinal).firstNotNullOfOrNull { widest ->
         here.filter { it.channel <= widest }.maxWithOrNull(compareBy(VersionOrder) { it.version })
     }
@@ -73,7 +76,7 @@ class ApkFacts(val id: String, val versionCode: Long, val certificates: Set<Stri
 
 /** Why a downloaded file must not be installed, or null. Android checks the signature itself as well. */
 fun refusal(appId: String, artifact: Artifact, size: Long, sha256: String, apk: ApkFacts?): Refusal? = when {
-    !artifact.url.startsWith(DOWNLOADS) -> Refusal.Address
+    !isOurs(artifact.url) -> Refusal.Address
     size != artifact.size -> Refusal.Size
     !sha256.equals(artifact.sha256, ignoreCase = true) -> Refusal.Checksum
     apk?.id != appId -> Refusal.Package

@@ -96,5 +96,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.material.kolor)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui.compose)
     testImplementation(libs.junit)
 }

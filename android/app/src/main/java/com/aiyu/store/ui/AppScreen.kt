@@ -32,12 +32,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -56,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +77,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -88,12 +96,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.aiyu.store.R
 import com.aiyu.store.data.ANDROID
+import com.aiyu.store.data.App
 import com.aiyu.store.data.AppPage
 import com.aiyu.store.data.Channel
 import com.aiyu.store.data.Screenshot
 import com.aiyu.store.data.Status
 import com.aiyu.store.data.Store
 import com.aiyu.store.data.mediaUrl
+import com.aiyu.store.data.pickBuild
+import com.aiyu.store.data.platformName
 import kotlinx.coroutines.CancellationException
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -105,7 +116,7 @@ private fun shots(page: AppPage): List<Screenshot> = page.screenshots.filter { i
 private fun day(time: String): String = runCatching { OffsetDateTime.parse(time).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }.getOrDefault("")
 
 @Composable
-fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) -> Unit) {
+fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) -> Unit, onVideo: () -> Unit) {
     val apps by store.catalog.collectAsStateWithLifecycle()
     val app = apps.find { it.id == place.id }
     if (app == null) {
@@ -157,7 +168,7 @@ fun AppScreen(store: Store, place: Place.App, onBack: () -> Unit, onShot: (Int) 
                 }
                 val now = page
                 when {
-                    now != null -> Details(store, view, now, onShot)
+                    now != null -> Details(store, view, now, onShot, onVideo)
                     failed -> Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.page_failed))
                         TextButton({ attempt++ }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.retry)) }
@@ -194,17 +205,33 @@ private fun Fact(label: String, value: String, index: Int, count: Int, modifier:
 }
 
 @Composable
-private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, page: AppPage, onShot: (Int) -> Unit) {
+private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, page: AppPage, onShot: (Int) -> Unit, onVideo: () -> Unit) {
     val app = view.app
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val pictures = shots(page)
-    if (pictures.isNotEmpty()) {
+    if (pictures.isNotEmpty() || page.video != null) {
+        // One height for the whole row; a wide picture sets it, so that it fits the screen.
+        val high = if (pictures.any { it.width > it.height }) 208.dp else 320.dp
         LazyRow(Modifier.fillMaxWidth().padding(top = 24.dp), rememberLazyListState(), PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (page.video != null) item("video") {
+                Box(
+                    Modifier.sharedThing("video/${app.id}").height(high).aspectRatio(9f / 16).clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.primaryContainer).clickable(role = Role.Button, onClick = onVideo),
+                    Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
+                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onPrimary)
+                        }
+                        Text(stringResource(R.string.video_watch), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+            }
             itemsIndexed(pictures, { _, shot -> shot.url }) { i, shot ->
                 AsyncImage(
                     mediaUrl(shot.url), stringResource(R.string.screenshot, i + 1, pictures.size),
-                    Modifier.sharedThing("shot/${shot.url}").height(if (shot.height > shot.width) 320.dp else 190.dp).aspectRatio(shot.width.toFloat() / shot.height)
+                    Modifier.sharedThing("shot/${shot.url}").height(high).aspectRatio(shot.width.toFloat() / shot.height)
                         .clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).clickable(role = Role.Image) { onShot(i) },
                     contentScale = ContentScale.Crop,
                 )
@@ -212,7 +239,10 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
         }
     }
     Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(20.dp, 28.dp, 20.dp, 0.dp), Arrangement.spacedBy(28.dp)) {
-        page.releases.find { it.version == view.build?.version }?.takeIf { it.notesHtml.isNotBlank() }?.let { release ->
+        // What this device gets; for an app of other devices the newest there is.
+        val written = page.releases.filter { it.notesHtml.isNotBlank() }
+        val newest = if (view.build == null) written.firstOrNull() else written.find { it.version == view.build.version }
+        newest?.let { release ->
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Long(stringResource(R.string.whats_new, release.version), release.notesHtml, 8, Modifier.padding(20.dp))
             }
@@ -238,11 +268,26 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
                 }
             }
         }
+        Availability(app)
+        val others = written - setOfNotNull(newest)
+        if (others.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            var all by rememberSaveable { mutableStateOf(false) }
+            Text(stringResource(R.string.versions), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            (if (all) others else others.take(3)).forEach { release ->
+                key(release.version) {
+                    Column {
+                        Text("${channelName(release.channel)} · ${day(release.publishedAt)}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Long(release.version, release.notesHtml, 6)
+                    }
+                }
+            }
+            if (others.size > 3 && !all) OutlinedButton({ all = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.versions_all, others.size)) }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (view.installed != null) Text(stringResource(R.string.installed_version, view.installed.version), color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (app.web != null && view.status != Status.Web) OutlinedButton({ links.openUri(app.web) }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.open_web)) }
-                OutlinedButton({ links.openUri("https://github.com/${page.repository}") }, shapes = ButtonDefaults.shapes()) {
+                if (page.repository != null) OutlinedButton({ links.openUri("https://github.com/${page.repository}") }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Code, null, Modifier.padding(end = 8.dp).size(18.dp))
                     Text(stringResource(R.string.source))
                 }
@@ -253,6 +298,58 @@ private fun ColumnScope.Details(store: Store, view: com.aiyu.store.data.View, pa
             }
         }
     }
+}
+
+/** Every platform the app exists for, with what one gets there. */
+@Composable
+private fun Availability(app: App) {
+    val links = LocalUriHandler.current
+    val builds = listOf(ANDROID, "linux", "windows").mapNotNull { pickBuild(app.builds, Channel.Stable, it) }
+    val count = builds.size + if (app.web != null) 1 else 0
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(stringResource(R.string.available), Modifier.padding(bottom = 9.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        builds.forEachIndexed { i, build ->
+            val android = build.platform == ANDROID
+            val files = build.artifacts.map { file ->
+                val needs = file.minSdk?.let { ANDROID_VERSION[it] }?.let { stringResource(R.string.needs_android, it) }
+                listOfNotNull(processor(file.arch), size(file.size), needs).joinToString()
+            }
+            val version = if (build.channel == Channel.Stable) build.version else "${build.version} (${channelName(build.channel)})"
+            Platform(if (android) Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer, platformName(build.platform), listOf(version) + files, i, count, android)
+        }
+        if (app.web != null) Platform(Icons.Rounded.Language, "Web", listOf(stringResource(R.string.web_text)), count - 1, count, false) { links.openUri(app.web) }
+    }
+}
+
+@Composable
+private fun Platform(icon: ImageVector, name: String, lines: List<String>, index: Int, count: Int, here: Boolean, onOpen: (() -> Unit)? = null) {
+    val top = if (index == 0) 20.dp else 6.dp
+    val bottom = if (index == count - 1) 20.dp else 6.dp
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(if (here) colors.secondaryContainer else colors.surfaceContainer)
+            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).padding(16.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Icon(icon, null)
+        Column(Modifier.weight(1f)) {
+            Text(if (here) stringResource(R.string.this_device, name) else name, style = MaterialTheme.typography.titleMedium)
+            lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = if (here) colors.onSecondaryContainer else colors.onSurfaceVariant) }
+        }
+        if (onOpen != null) Icon(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.open_web))
+    }
+}
+
+/** People know the version of Android, not its API level. */
+private val ANDROID_VERSION = mapOf(23 to "6", 24 to "7", 25 to "7.1", 26 to "8", 27 to "8.1", 28 to "9", 29 to "10", 30 to "11", 31 to "12", 32 to "12L", 33 to "13", 34 to "14", 35 to "15", 36 to "16", 37 to "17")
+
+@Composable
+private fun processor(arch: String) = when (arch) {
+    "universal" -> stringResource(R.string.arch_every)
+    "x86_64" -> stringResource(R.string.arch_x86)
+    "aarch64", "arm64-v8a" -> stringResource(R.string.arch_arm)
+    "armeabi-v7a" -> stringResource(R.string.arch_arm32)
+    else -> arch
 }
 
 /** A text from the server. It fades out after about [lines] until one wants more. */

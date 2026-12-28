@@ -132,7 +132,7 @@ class Store(private val context: Context) {
             val file = installer.target(artifact)
             var session: Int? = null
             try {
-                if (!artifact.url.startsWith(DOWNLOADS)) throw Stop(text(Refusal.Address))
+                if (!isOurs(artifact.url)) throw Stop(text(Refusal.Address))
                 // Android would refuse it too, but only after the whole download.
                 if (!installer.accepts(id, artifact.certSha256)) throw Stop(context.getString(R.string.problem_other_key))
                 line.withLock {

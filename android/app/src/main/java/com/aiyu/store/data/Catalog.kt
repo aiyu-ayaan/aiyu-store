@@ -72,9 +72,12 @@ data class Release(
 @Serializable
 data class AppPage(
     val id: String,
-    val repository: String,
+    /** Missing when the app is not open source. */
+    val repository: String? = null,
     @SerialName("description_html") val descriptionHtml: String,
     val screenshots: List<Screenshot>,
+    /** The launch video, a file on GitHub. */
+    val video: String? = null,
     val releases: List<Release>,
 )
 
@@ -84,9 +87,12 @@ private data class Catalog(val apps: List<App>)
 /** `smart-home` reads as "Smart home". */
 fun categoryName(slug: String) = slug.replaceFirstChar(Char::uppercase).replace('-', ' ')
 
-private fun platformName(platform: String) = platform.replaceFirstChar(Char::uppercase)
+fun platformName(platform: String) = platform.replaceFirstChar(Char::uppercase)
 
 fun mediaUrl(path: String) = BuildConfig.STORE_URL + path
+
+/** What the store keeps itself has no host in its address. */
+fun fullUrl(url: String) = if (url.startsWith("/")) mediaUrl(url) else url
 
 /** The store's server. Calls block, so they belong on an IO thread. */
 class Api(private val kept: File) {
