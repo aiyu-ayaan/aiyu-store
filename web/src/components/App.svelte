@@ -7,6 +7,7 @@
   import Home from './Home.svelte';
   import Icon from './Icon.svelte';
   import Library from './Library.svelte';
+  import WindowBar from './WindowBar.svelte';
 
   const id = $derived(appId());
   const running = $derived(Object.values(store.jobs));
@@ -46,8 +47,9 @@
 {/snippet}
 
 {#if store.connected}
+  {#if store.native}<WindowBar />{/if}
   {#if !store.welcome}
-    <header class="bar">
+    <header class={['bar', { framed: store.native }]}>
       <div class="wrap">
         <a class="brand" href="/" onclick={link}><img src="/icon.svg" alt="" width="30" height="30" />Aiyu Store</a>
         <nav aria-label="Main">
@@ -79,10 +81,14 @@
   .bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--page) 82%, transparent); backdrop-filter: blur(18px); }
   /* At the top the light shines through. The background arrives with the first scrolling. */
   @supports (animation-timeline: scroll()) {
-    .bar { background: transparent; backdrop-filter: none; animation: cover linear both; animation-timeline: scroll(); animation-range: 0 5rem; }
+    .bar { background: transparent; backdrop-filter: none; animation: cover 1s linear both; animation-timeline: scroll(); animation-range: 0 5rem; }
     @keyframes cover { to { background: color-mix(in srgb, var(--page) 82%, transparent); backdrop-filter: blur(18px); } }
   }
   .bar .wrap { display: flex; align-items: center; justify-content: space-between; min-height: var(--bar); }
+  /* Links and tabs lie above the area that moves the window; the space between them does not. */
+  .framed { z-index: 12; pointer-events: none; }
+  .framed :is(a) { pointer-events: auto; }
+  .framed .wrap { max-width: none; padding-right: 9.5rem; }
   .brand { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-weight: 720; font-stretch: 112%; text-decoration: none; }
   .brand img { transition: rotate 0.6s var(--spring); }
   .brand:hover img { rotate: -10deg; }

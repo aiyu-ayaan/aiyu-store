@@ -1,5 +1,5 @@
 import { catalog, keptCatalog, type App } from './api.ts';
-import { connect, type Native, type Progress } from './native.ts';
+import { connect, type Installed, type Native, type Progress } from './native.ts';
 import { compareVersions, latest, pickArtifact, pickBuild, type Channel } from './pick.ts';
 
 export type Status = 'showcase' | 'web' | 'unavailable' | 'install' | 'update' | 'open' | 'busy';
@@ -20,7 +20,7 @@ class Store {
   self = $derived(this.all.find((app) => app.id === SELF));
   state = $state<'loading' | 'ready' | 'offline' | 'failed'>('loading');
   native = $state.raw<Native | null>(null);
-  installed = $state<Record<string, string>>({});
+  installed = $state<Record<string, Installed>>({});
   jobs = $state<Record<string, Job>>({});
   errors = $state<Record<string, string>>({});
   /** The app that was finished last, for one small celebration. */
@@ -51,7 +51,11 @@ class Store {
     await this.native?.onProgress(({ id, phase, received, total }) => {
       if (this.jobs[id]) this.jobs[id] = { phase, done: total ? received / total : 0 };
     });
-    await Promise.all([this.load(), this.refresh()]);
+    // An app can come or go while this window is in the background.
+    addEventListener('focus', () => void this.refresh());
+    await this.refresh();
+    await this.load();
+    await this.refresh();
   }
 
   enter() {
@@ -70,7 +74,14 @@ class Store {
   }
 
   private async refresh() {
-    if (this.native) this.installed = Object.fromEntries((await this.native.installed()).map((a) => [a.id, a.version]));
+    if (!this.native) return;
+    const { platform } = this.native;
+    const known = this.apps.map(({ id, name, builds }) => ({
+      id,
+      name,
+      files: builds.filter((b) => b.platform === platform).flatMap((b) => b.artifacts.map(({ sha256 }) => ({ version: b.version, sha256 }))),
+    }));
+    this.installed = Object.fromEntries((await this.native.installed(known)).map((a) => [a.id, a]));
   }
 
   build(app: App) {
@@ -83,7 +94,7 @@ class Store {
   }
 
   private isOutdated(app: App) {
-    const have = this.installed[app.id];
+    const have = this.installed[app.id]?.version;
     const build = this.build(app);
     return !!have && !!build && !!this.artifact(app) && compareVersions(build.version, have) > 0;
   }
@@ -114,6 +125,7 @@ class Store {
     try {
       await this.native.install({ id: app.id, name: app.name, version: build.version, icon: app.icon, artifact: $state.snapshot(artifact) });
       this.finished = app.id;
+      setTimeout(() => this.finished === app.id && (this.finished = null), 1500);
     } catch (error) {
       if (error !== 'cancelled') this.errors[app.id] = String(error);
     } finally {
@@ -132,12 +144,12 @@ class Store {
 
   async launch(app: App) {
     delete this.errors[app.id];
-    await this.native?.open(app.id).catch((error) => (this.errors[app.id] = String(error)));
+    await this.native?.open(app.id, app.name).catch((error) => (this.errors[app.id] = String(error)));
   }
 
   async uninstall(app: App) {
     delete this.errors[app.id];
-    await this.native?.uninstall(app.id).catch((error) => (this.errors[app.id] = String(error)));
+    await this.native?.uninstall(app.id, app.name).catch((error) => (this.errors[app.id] = String(error)));
     await this.refresh();
   }
 }

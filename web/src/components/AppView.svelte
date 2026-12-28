@@ -6,14 +6,16 @@
   import { store } from '../lib/store.svelte.ts';
   import ActionButton from './ActionButton.svelte';
   import AppIcon from './AppIcon.svelte';
+  import Availability from './Availability.svelte';
   import Icon from './Icon.svelte';
+  import Uninstall from './Uninstall.svelte';
+  import Video from './Video.svelte';
 
   /** Notes with more HTML than this are cut until somebody asks for them. */
   const LONG = 1500;
   let { id }: { id: string } = $props();
   let page = $state<AppPage | null>(null);
   let failed = $state('');
-  let removing = $state(false);
   let whole = $state(false);
 
   // The catalog knows the head of the page already, so the icon has a place to travel to at once.
@@ -47,7 +49,7 @@
       <div>
         <h1 tabindex="-1">{app.name}</h1>
         <p class="soft tagline">{app.tagline}</p>
-        <div class="act"><ActionButton {app} big /></div>
+        <div class="act"><ActionButton {app} big /><Uninstall {app} /></div>
       </div>
     </header>
 
@@ -56,7 +58,7 @@
         <div><dt>Version</dt><dd>{build.version}</dd></div>
         <div><dt>Released</dt><dd>{day(build.published_at)}</dd></div>
       {/if}
-      {#if store.installed[id] && store.installed[id] !== build?.version}<div><dt>Installed</dt><dd>{store.installed[id]}</dd></div>{/if}
+      {#if store.installed[id]?.version && store.installed[id].version !== build?.version}<div><dt>Installed</dt><dd>{store.installed[id].version}</dd></div>{/if}
       {#if file}<div><dt>Download</dt><dd>{size(file.size)}</dd></div>{/if}
       <div><dt>Runs on</dt><dd>{runsOn(app)}</dd></div>
       <div><dt>Category</dt><dd>{category(app.category)}</dd></div>
@@ -69,9 +71,10 @@
       <button class="button quiet" onclick={load}>Try again</button>
     </div>
   {:else if page}
-    {#if shots.length}
+    {#if shots.length || page.video}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scroll area must be reachable with the keyboard) -->
-      <div class="shots" tabindex="0" role="region" aria-label="Screenshots">
+      <div class="shots" tabindex="0" role="region" aria-label="Video and screenshots">
+        {#if page.video}<Video {page} />{/if}
         {#each shots as shot, i (shot.url)}
           <img src={media(shot.url)} alt={`${page.name} on ${shot.platform === 'android' ? 'Android' : 'a computer'}, screenshot ${i + 1}`} width={shot.width} height={shot.height} style:--i={i} loading={i < 4 ? 'eager' : 'lazy'} />
         {/each}
@@ -93,22 +96,13 @@
         {/if}
         {#if app?.web && store.status(app) !== 'web'}<a class="source" href={app.web} target="_blank" rel="noreferrer">Open in the browser<Icon name="out" /></a>{/if}
         <a class="source" href={`https://github.com/${page.repository}`} target="_blank" rel="noreferrer">Source on GitHub<Icon name="out" /></a>
-        {#if app && store.installed[id] && !store.jobs[id]}
-          {#if removing}
-            <p>Remove {app.name} from this computer?</p>
-            <div class="choice">
-              <button class="button" onclick={() => ((removing = false), store.uninstall(app))}>Remove</button>
-              <button class="button quiet" onclick={() => (removing = false)}>Keep</button>
-            </div>
-          {:else}
-            <button class="button quiet" onclick={() => (removing = true)}>Uninstall</button>
-          {/if}
-        {/if}
       </aside>
     </div>
 
+    {#if app}<Availability {app} />{/if}
+
     <section class="history">
-      <h2>Versions</h2>
+      <h2>What’s new</h2>
       {#each page.releases as release, i (release.version)}
         <details open={i === 0}>
           <summary><b>{release.version}</b>{#if release.channel !== 'stable'}<span class="label">{release.channel}</span>{/if}<time class="soft" datetime={release.published_at}>{day(release.published_at)}</time></summary>
@@ -132,7 +126,7 @@
   .head > div { flex: 1 1 16rem; }
   h1 { font-size: clamp(2.2rem, 1.4rem + 3.2vw, 3.9rem); }
   .tagline { font-size: 1.2rem; margin-top: 0.4rem; }
-  .act { margin-top: 1.2rem; }
+  .act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1.2rem; }
   .facts { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 0 0 2.2rem; }
   .facts div { animation: rise 0.6s 0.12s var(--arrive) backwards; }
   dt { color: var(--soft); font-size: 0.9rem; }
@@ -147,7 +141,6 @@
   legend { padding: 0; color: var(--soft); font-size: 0.9rem; }
   fieldset label { display: flex; align-items: center; gap: 0.6rem; min-height: 2.5rem; cursor: pointer; }
   fieldset input { width: 1.15rem; height: 1.15rem; accent-color: var(--ink); }
-  .choice { display: flex; gap: 0.5rem; }
   .history { margin-top: 3rem; }
   details { border-top: 1px solid var(--raised); interpolate-size: allow-keywords; }
   .history h2 { margin-bottom: 0.8rem; }

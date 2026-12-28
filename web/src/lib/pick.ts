@@ -9,6 +9,8 @@ export interface Artifact {
   url: string;
   size: number;
   sha256: string;
+  /** Only for Android. */
+  min_sdk?: number | null;
 }
 
 export interface Build {

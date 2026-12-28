@@ -23,6 +23,8 @@ export interface Screenshot {
 
 export interface AppPage extends App {
   website: string | null;
+  /** The launch video, a file on GitHub. */
+  video: string | null;
   repository: string;
   /** Cleaned by the server. */
   description_html: string;

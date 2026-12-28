@@ -13,9 +13,9 @@ let index = 0;
 let running: ViewTransition | null = null;
 
 /** Changes the view so that what is in both views moves from its old place to its new one. */
-async function change(back: boolean, update: () => void) {
+async function change(back: boolean, update: () => void | Promise<void>) {
   if (!document.startViewTransition || stillness()) {
-    update();
+    await update();
     await tick();
     return;
   }
@@ -24,13 +24,19 @@ async function change(back: boolean, update: () => void) {
   document.documentElement.dataset.direction = back ? 'back' : 'forward';
   await tick(); // the names must be on the old view before it is captured
   const transition = (running = document.startViewTransition(async () => {
-    update();
+    await update();
     await tick();
   }));
   // Skipped or refused transitions reject; the view has changed all the same.
   transition.ready.catch(() => {});
   await transition.finished.catch(() => {});
   if (running === transition) running = null;
+}
+
+/** Something on the page opens or closes; what has a transition name moves. */
+export async function morph(update: () => void | Promise<void>) {
+  route.hero = null;
+  await change(false, update);
 }
 
 /** From the landing to the list: the page stays, and every icon goes to its row. */

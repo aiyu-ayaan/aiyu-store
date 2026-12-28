@@ -25,7 +25,7 @@
   </header>
 
   {#each rows as app, i (app.id)}
-    <div animate:flip={{ duration: () => (stillness() ? 0 : 520) }}><AppRow {app} index={i} /></div>
+    <div animate:flip={{ duration: () => (stillness() ? 0 : 520) }}><AppRow {app} index={i} removable /></div>
   {:else}
     <div class="empty">
       <p>Apps that you install from the store appear here.</p>

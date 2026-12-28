@@ -4,7 +4,17 @@ import type { Artifact } from './pick.ts';
 
 export interface Installed {
   id: string;
-  version: string;
+  /** Unknown for a copy that is no published file. */
+  version: string | null;
+  /** Installed in another way: it goes to the trash when it is removed. */
+  outside: boolean;
+}
+
+/** An app of the catalog, to look for on this computer. */
+export interface Known {
+  id: string;
+  name: string;
+  files: { version: string; sha256: string }[];
 }
 
 export interface InstallRequest {
@@ -22,29 +32,33 @@ export interface Progress {
   total: number;
 }
 
+export type WindowAction = 'minimize' | 'toggleMaximize' | 'close';
+
 export interface Native {
   platform: 'linux' | 'windows';
   arch: string;
-  installed(): Promise<Installed[]>;
+  installed(known: Known[]): Promise<Installed[]>;
   install(request: InstallRequest): Promise<void>;
   cancel(id: string): Promise<void>;
-  open(id: string): Promise<void>;
-  uninstall(id: string): Promise<void>;
+  open(id: string, name: string): Promise<void>;
+  uninstall(id: string, name: string): Promise<void>;
   onProgress(tell: (progress: Progress) => void): Promise<unknown>;
+  window(action: WindowAction): Promise<void>;
 }
 
 async function tauri(): Promise<Native> {
-  const [{ invoke }, { listen }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event')]);
+  const [{ invoke }, { listen }, { getCurrentWindow }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@tauri-apps/api/window')]);
   const { platform, arch } = await invoke<{ platform: Native['platform']; arch: string }>('device');
   return {
     platform,
     arch,
-    installed: () => invoke('installed'),
+    installed: (known) => invoke('installed', { known }),
     install: (request) => invoke('install', { request }),
     cancel: (id) => invoke('cancel', { id }),
-    open: (id) => invoke('open', { id }),
-    uninstall: (id) => invoke('uninstall', { id }),
+    open: (id, name) => invoke('open', { id, name }),
+    uninstall: (id, name) => invoke('uninstall', { id, name }),
     onProgress: (tell) => listen<Progress>('progress', (event) => tell(event.payload)),
+    window: (action) => getCurrentWindow()[action](),
   };
 }
 
@@ -57,7 +71,7 @@ function demo(): Native {
   return {
     platform: 'linux',
     arch: 'x86_64',
-    installed: async () => [...have].map(([id, version]) => ({ id, version })),
+    installed: async () => [...have].map(([id, version]) => ({ id, version, outside: false })),
     async install({ id, version, artifact }) {
       for (let i = 0; i <= 40; i++) {
         if (stopped.delete(id)) throw 'cancelled';
@@ -72,6 +86,7 @@ function demo(): Native {
     open: async () => {},
     uninstall: async (id) => void have.delete(id),
     onProgress: async (listener) => (tell = listener),
+    window: async () => {},
   };
 }
 
